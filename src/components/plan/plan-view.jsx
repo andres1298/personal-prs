@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bestRecord, formatValue, moveInfo, parseValue, today } from '../../lib/catalog';
-import { addDays, itemName, ladderText, loadText, recordCandidate, resolveLoad, volumeText, weekDays, weekStart } from '../../lib/training';
+import { addDays, itemName, loadText, recordCandidate, resolveLoad, weekDays, weekStart } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
 import Skeleton, { Loading } from '../ui/skeleton';
@@ -10,6 +10,8 @@ import { BellButton, NoticeSheet } from '../notifications';
 import { useTimer } from '../timer/timer-provider';
 import { formatClock } from '../../lib/timer-engine';
 import { TEMPLATES } from '../timer/timer-views';
+import BarSheet from './bar-sheet';
+import { BlockHead } from './block-stats';
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const SCORE_FIELDS = {
@@ -29,26 +31,6 @@ export function blockColor(block) {
   const move = first?.movement ?? first?.parts?.[0]?.movement;
   return (move && moveInfo(move).group.color) || '--b-gray';
 }
-
-const seconds = (ms) => (ms < 60_000 ? `${ms / 1000} s` : formatClock(ms));
-/**
- * How the block is done, as short tags under its title: its format first, then its numbers.
- * "FOR TIME · Límite 30:00", "EMOM · Cada 3:00 · 5 rondas". The rest is not a tag: it is done
- * after the lines, so it closes the block (see restText).
- */
-export function blockTags(block) {
-  const { timer } = block;
-  const tags = timer ? {
-    fortime: [TEMPLATES.fortime.name, `Límite ${formatClock(timer.cap)}`],
-    amrap: [TEMPLATES.amrap.name, formatClock(timer.duration)],
-    emom: [TEMPLATES.emom.name, `Cada ${seconds(timer.interval)}`, `${timer.rounds} rondas`],
-    tabata: [TEMPLATES.tabata.name, `${seconds(timer.work)} / ${seconds(timer.rest)}`, `${timer.rounds} rondas`],
-  }[timer.type] : [];
-  return tags;
-}
-
-/** "Descanso 1:00 entre rondas": the pause taken after each pass through the block's lines. */
-export const restText = (block) => (block.rest ? `Descanso ${formatClock(block.rest)}${block.rounds > 1 || block.ladder ? ' entre rondas' : ''}` : '');
 
 const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -73,7 +55,7 @@ function coachNotices(sessions, userId) {
  * The athlete's programming: a week strip and the session of the chosen day. `recordsReady` says the
  * records have arrived (or a copy of them was on the device), so a load missing its PR really is missing.
  */
-export default function PlanView({ plan, records, recordsReady = true, userId, active, onExecute, onAddRecord, onSaveRecord }) {
+export default function PlanView({ plan, records, settings, recordsReady = true, userId, active, onAddRecord, onSaveRecord }) {
   const [selected, setSelected] = useState(today());
   const monday = weekStart(selected);
   const byDate = useMemo(() => {
@@ -128,8 +110,8 @@ export default function PlanView({ plan, records, recordsReady = true, userId, a
       </span>
     </div>
     {!sessions.length && (answered ? <p className="empty">No hay sesión programada para este día.</p> : <SessionSkeleton />)}
-    {sessions.map((session) => <SessionCard key={session.id} session={session} plan={plan} records={records} recordsReady={recordsReady} userId={userId} active={active}
-      threadFocus={threadFocus?.id === session.id ? threadFocus.key : null} onExecute={onExecute} onAddRecord={onAddRecord} onSaveRecord={onSaveRecord} />)}
+    {sessions.map((session) => <SessionCard key={session.id} session={session} plan={plan} records={records} settings={settings} recordsReady={recordsReady} userId={userId} active={active}
+      threadFocus={threadFocus?.id === session.id ? threadFocus.key : null} onAddRecord={onAddRecord} onSaveRecord={onSaveRecord} />)}
     <NoticeSheet open={noticesOpen} onClose={() => setNoticesOpen(false)} onOpen={openNotice}
       empty="Aquí verás los comentarios que te deje tu coach en tus sesiones."
       notices={notices.map(({ comment, session, unread: isNew }) => ({
@@ -147,9 +129,9 @@ function SessionSkeleton() {
   return <Loading className="plan-skeleton" label="Cargando tu plan">
     <div className="plan-head"><Skeleton width="58%" height={24} /></div>
     {SKELETON_BLOCKS.map((lines, index) => <section key={index} className="plan-block">
-      <header className="plan-block-head">
-        <Skeleton width={30} height={30} radius={9} />
-        <div className="plan-block-title"><Skeleton width="46%" height={17} /><Skeleton width="34%" height={20} radius={7} /></div>
+      <header className="block-head">
+        <Skeleton width="30%" height={13} />
+        <span className="block-pills"><Skeleton width={84} height={28} radius={7} /><Skeleton width={84} height={28} radius={7} /></span>
       </header>
       {Array.from({ length: lines }, (_, line) => <div key={line} className="plan-item">
         <div className="plan-item-main">
@@ -165,8 +147,9 @@ function SessionSkeleton() {
 /** A weight still loading, the size of the button that loads it on the bar. */
 const WeightSkeleton = () => <Skeleton width={96} height={48} radius={12} />;
 
-function SessionCard({ session, plan, records, recordsReady = true, userId, active, threadFocus = null, preview = false, onExecute, onAddRecord, onSaveRecord }) {
+function SessionCard({ session, plan, records, settings, recordsReady = true, userId, active, threadFocus = null, preview = false, onAddRecord, onSaveRecord }) {
   const alert = useAlert();
+  const [bar, setBar] = useState(null);
   const [results, setResults] = useState(session.results);
   const [saving, setSaving] = useState(false);
   const offered = useRef(new Set());
@@ -231,46 +214,36 @@ function SessionCard({ session, plan, records, recordsReady = true, userId, acti
     </header>
     {session.notes && <p className="plan-notes">{session.notes}</p>}
     {session.content.blocks.map((block, index) => <PlanBlock key={block.id} block={block} index={index} content={session.content} results={results}
-      bestOf={bestOf} recordsReady={recordsReady} division={plan.division} onItemChange={setItem} onScoreChange={setScore} onExecute={onExecute} onAddRecord={onAddRecord} />)}
+      bestOf={bestOf} recordsReady={recordsReady} division={plan.division} onItemChange={setItem} onScoreChange={setScore} onBar={setBar} onAddRecord={onAddRecord} />)}
     <button type="button" className="filled-button plan-done" data-done={done} disabled={saving} onClick={toggleDone}>
       <Icon name="check" weight={3} />{done ? `Completada · ${clock(session.completedAt)}` : 'Marcar como completada'}
     </button>
+    {!preview && <BarSheet request={bar} settings={settings} records={records} onClose={() => setBar(null)} onUse={(weight) => setItem(bar.item, { weight })} />}
     {!preview && !session.own && <Thread session={session} plan={plan} userId={userId} active={active} focus={threadFocus} />}
   </article>;
 }
 
-// One block of the session. The movements lead; the block's timer and the athlete's log sit in a
-// quiet row at its foot, and the log fields stay folded until asked for, or once something is logged.
-function PlanBlock({ block, index, content, results, bestOf, recordsReady, division, onItemChange, onScoreChange, onExecute, onAddRecord }) {
+const SCORE_ACTIONS = { time: 'Anotar tiempo', rounds: 'Anotar rondas', reps: 'Anotar reps', calories: 'Anotar calorías', distance: 'Anotar metros', weight: 'Anotar peso' };
+
+// One block of the session: its kind and pills, then the lines, then one row of big buttons. The log
+// fields stay folded until asked for, or once something is logged.
+function PlanBlock({ block, index, content, results, bestOf, recordsReady, division, onItemChange, onScoreChange, onBar, onAddRecord }) {
   const letter = String.fromCharCode(65 + index);
   const loggable = block.items.some((item) => item.log) || block.score !== 'none';
   const logged = results.blocks[block.id] != null || block.items.some((item) => item.log && results.items[item.id]);
   const [logging, setLogging] = useState(logged);
   const open = loggable && logging;
   return <section className="plan-block" style={{ '--b': `var(${blockColor(block)})` }}>
-    <header className="plan-block-head">
-      <span className="plan-letter display" aria-hidden="true">{letter}</span>
-      <div className="plan-block-title">
-        <h3>{block.title || `Bloque ${letter}`}</h3>
-        {blockTags(block).length > 0 && <p className="plan-tags">
-          {blockTags(block).map((tag, index) => <span key={tag} data-kind={index === 0 && block.timer ? 'format' : undefined}>{tag}</span>)}
-        </p>}
-      </div>
-    </header>
+    <BlockHead block={block} letter={letter} />
     {block.notes && <p className="plan-notes">{block.notes}</p>}
-    {/* Rounds are the block's: everything below is repeated together, so it is said once, above it. */}
-    {block.rounds > 1 && <p className="plan-rounds"><Icon name="repeat" weight={2.4} />{block.rounds} rondas de:</p>}
-    {block.ladder && <p className="plan-rounds"><Icon name="stairs" weight={2.4} />Escalera <span className="num">{ladderText(block.ladder)}</span> de:</p>}
     {block.items.map((item) => <PlanItem key={item.id} item={item} content={content} results={results} bestOf={bestOf} recordsReady={recordsReady} division={division} logging={open}
-      onChange={(patch) => onItemChange(item, patch)} onExecute={onExecute} onAddRecord={onAddRecord} />)}
-    {/* The rest comes after the lines, as it does in the gym: it closes each round. */}
-    {block.rest && <p className="plan-rest"><Icon name="pause" weight={2.4} />{restText(block)}</p>}
+      onChange={(patch) => onItemChange(item, patch)} onBar={onBar} onAddRecord={onAddRecord} />)}
     {open && block.score !== 'none' && <ScoreField type={block.score} score={results.blocks[block.id]}
       cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onChange={(score) => onScoreChange(block, score)} />}
     {(block.timer || loggable) && <div className="plan-block-foot">
       {block.timer && <StartTimer config={block.timer} />}
-      {loggable && <button type="button" className="plan-outline" aria-expanded={open} onClick={() => setLogging(!open)}>
-        <Icon name="pencil" weight={2.4} />{open ? 'Ocultar registro' : 'Registrar'}
+      {loggable && <button type="button" className="plan-action" aria-expanded={open} onClick={() => setLogging(!open)}>
+        <Icon name={open ? 'chevronDown' : 'pencil'} weight={2.4} />{open ? 'Ocultar' : SCORE_ACTIONS[block.score] ?? 'Registrar'}
       </button>}
     </div>}
   </section>;
@@ -279,28 +252,37 @@ function PlanBlock({ block, index, content, results, bestOf, recordsReady, divis
 // The coach's clock for the block, started on the app's own timer with one tap.
 function StartTimer({ config }) {
   const timer = useTimer();
-  return <button type="button" className="plan-outline" onClick={() => timer?.begin(config)}><Icon name="play" fill />Iniciar timer</button>;
+  return <button type="button" className="plan-action go" onClick={() => timer?.begin(config)}><Icon name="play" fill />Timer</button>;
 }
 
-function PlanItem({ item, content, results, bestOf, recordsReady, division, logging, onChange, onExecute, onAddRecord }) {
+// One line: the reps big in the block's color, the movement, and the weight to load. The weight opens
+// the barbell, where the athlete can change it; a logged weight replaces the coach's.
+function PlanItem({ item, content, results, bestOf, recordsReady, division, logging, onChange, onBar, onAddRecord }) {
   const load = resolveLoad(item, results, bestOf, division);
   // A weight that depends on a PR waits for the records instead of asking for one too early.
   const waiting = load.missing === 'pr' && !recordsReady;
   const prescription = loadText(item, content);
-  const volume = volumeText(item);
   const result = results.items[item.id] ?? {};
   const { base } = item.load;
   const baseMove = base?.kind === 'pr' ? base.movement || item.movement : null;
+  const weight = result.weight ?? load.weight;
+  const reps = item.sets > 1 ? `${item.sets}×${item.reps || ''}` : item.reps;
+  const detail = [item.movement && item.label, prescription && `${prescription}${load.base ? ` (${load.base} lb)` : ''}`].filter(Boolean).join(' · ');
   return <div className="plan-item">
     <div className="plan-item-main">
+      <span className="plan-reps display num">{reps}</span>
       <div className="plan-item-text">
         <b>{itemName(item)}</b>
-        {item.movement && item.label && <span>{item.label}</span>}
-        <span className="plan-rx">{[volume, prescription].filter(Boolean).join(' · ')}{load.base ? ` (${load.base} lb)` : ''}</span>
+        {detail && <span>{detail}</span>}
+        {result.weight != null && load.weight != null && result.weight !== load.weight && <span className="plan-own">Ajustado por ti · coach {load.weight} lb</span>}
+        {item.notes && <span>{item.notes}</span>}
       </div>
-      {load.weight != null && <button type="button" className="plan-weight" aria-label={`Cargar ${load.weight} lb en la barra`}
-        onClick={() => onExecute({ movement: item.load.type === 'percent' && baseMove === item.movement ? item.movement : null, rm: base?.rm, pct: item.load.value, base: load.base, weight: load.weight })}>
-        <span className="display num">{load.weight}<small>lb</small></span><Icon name="barbell" />
+      {weight != null && <button type="button" className="plan-weight" aria-label={`${weight} lb: ver la barra o cambiar el peso`}
+        onClick={() => onBar({
+          title: itemName(item), key: Date.now(), weight, pct: item.load.value, base: load.base, rm: base?.rm,
+          movement: item.load.type === 'percent' && load.base ? baseMove : null, item,
+        })}>
+        <span className="display num">{weight}<small>lb</small></span><Icon name="barbell" />
       </button>}
       {waiting && <Loading as="span" className="plan-weight-skeleton" label="Cargando tu peso"><WeightSkeleton /></Loading>}
     </div>
@@ -308,7 +290,6 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
       <Icon name="plus" weight={2.8} />Agrega tu {base.rm}RM{baseMove === item.movement ? '' : ` de ${baseMove}`}
     </button>}
     {load.missing === 'item' && <p className="plan-missing">Registra primero el peso de la línea base para ver tu carga.</p>}
-    {item.notes && <p className="plan-notes">{item.notes}</p>}
     {item.log && logging && <div className="plan-log">
       <LogField label="Peso" unit="lb" inputMode="decimal" value={result.weight} parse={(text) => parseValue(text, 'weight')} onChange={(weight) => onChange({ weight })} />
       <LogField label="Reps" unit="reps" inputMode="numeric" value={result.reps} parse={(text) => parseValue(text, 'reps')} onChange={(reps) => onChange({ reps })} />
@@ -480,6 +461,6 @@ export function PlanPreview({ session, records, division = null }) {
     </nav>
     <div className="plan-date-row"><p className="plan-date">{longDate(session.date)}</p></div>
     <SessionCard session={session} plan={{ ...NO_PLAN, division }} records={records} userId="" active={false} preview
-      onExecute={noop} onAddRecord={noop} onSaveRecord={noop} />
+      onAddRecord={noop} onSaveRecord={noop} />
   </div>;
 }

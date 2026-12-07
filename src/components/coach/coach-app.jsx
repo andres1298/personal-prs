@@ -145,7 +145,7 @@ function Workspace({ userId }) {
       <div className="coach-topbar">{bell('coach-bell')}</div>
       {error && <div className="banner warn" role="alert"><span>{error}</span><button type="button" className="pill-btn" onClick={loadOverview}>Reintentar</button></div>}
       {overview && prefs.section === 'calendar' && <CalendarView overview={overview} movements={movements} target={target} focus={focus}
-        view={prefs.calendarView ?? 'week'} onView={(calendarView) => updatePrefs({ calendarView })}
+        view={prefs.calendarView === 'month' ? 'month' : 'week'} onView={(calendarView) => updatePrefs({ calendarView })}
         onTarget={(next) => updatePrefs({ target: next })} onPeople={() => go('people')} onDirty={setEditorDirty} api={api} />}
       {overview && prefs.section === 'progress' && <ProgressView api={api} onPeople={() => go('people')} />}
       {overview && prefs.section === 'people' && <PeopleView overview={overview} api={api} />}

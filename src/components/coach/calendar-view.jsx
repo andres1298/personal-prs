@@ -16,9 +16,8 @@ const DAY_COLORS = ['--b-blue', '--b-pink', '--b-green', '--b-yellow', '--b-lila
 const monthLabel = (month) => new Date(`${month}-15T12:00`).toLocaleDateString('es-CR', { month: 'long', year: 'numeric' });
 const shortDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { day: 'numeric', month: 'short' });
 
-const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
-const VIEWS = [{ value: 'week', label: 'Semana' }, { value: 'day', label: 'Día' }, { value: 'month', label: 'Mes' }];
-const NAV_LABELS = { month: ['Mes anterior', 'Mes siguiente'], week: ['Semana anterior', 'Semana siguiente'], day: ['Día anterior', 'Día siguiente'] };
+const VIEWS = [{ value: 'week', label: 'Semana' }, { value: 'month', label: 'Mes' }];
+const NAV_LABELS = { month: ['Mes anterior', 'Mes siguiente'], week: ['Semana anterior', 'Semana siguiente'] };
 
 // What a day's card lists: block titles, or the lines of an untitled block.
 function summary(session) {
@@ -27,7 +26,7 @@ function summary(session) {
 
 /**
  * Calendar of one group or athlete. The month view programs: open a day, copy and paste days or whole
- * weeks. The week and day views read the programmed content.
+ * weeks. The week view reads one day at a time.
  */
 export default function CalendarView({ overview, movements, target, view, focus, onView, onTarget, onPeople, onDirty, api }) {
   const alert = useAlert();
@@ -44,7 +43,6 @@ export default function CalendarView({ overview, movements, target, view, focus,
   const month = anchor.slice(0, 7);
   const monday = weekStart(anchor);
   const weeks = useMemo(() => monthWeeks(month), [month]);
-  // The week and day views share a range, so moving between them does not reload.
   const from = view === 'month' ? weeks[0] : monday;
   const to = addDays(view === 'month' ? weeks.at(-1) : monday, 6);
   const query = target && `${target.kind}=${target.id}&from=${from}&to=${to}`;
@@ -123,10 +121,10 @@ export default function CalendarView({ overview, movements, target, view, focus,
   const showMonth = (next) => setAnchor(next === now.slice(0, 7) ? now : `${next}-01`);
   const step = (direction) => {
     if (view === 'month') showMonth(addMonths(month, direction));
-    else setAnchor(addDays(anchor, view === 'week' ? 7 * direction : direction));
+    else setAnchor(addDays(anchor, 7 * direction));
   };
-  const onToday = view === 'month' ? month === now.slice(0, 7) : view === 'week' ? monday === weekStart(now) : anchor === now;
-  const heading = view === 'month' ? monthLabel(month) : view === 'week' ? `${shortDate(monday)} – ${shortDate(to)}` : longDate(anchor);
+  const onToday = view === 'month' ? month === now.slice(0, 7) : anchor === now;
+  const heading = view === 'month' ? monthLabel(month) : `${shortDate(monday)} – ${shortDate(to)}`;
 
   if (!target) {
     return <section className="coach-empty">
@@ -169,14 +167,14 @@ export default function CalendarView({ overview, movements, target, view, focus,
       </div>
     </header>
     {error && <div className="banner warn" role="alert"><span>{error}</span><button type="button" className="pill-btn" onClick={load}>Reintentar</button></div>}
-    <p className="coach-lead">Programas para <b>{targetName}</b>. Toca un día para {view === 'month' ? 'escribir o editar su sesión' : 'editarlo'}.</p>
+    <p className="coach-lead">Programas para <b>{targetName}</b>. Toca un día para {view === 'month' ? 'escribir o editar su sesión' : 'ver su sesión'}.</p>
     {view === 'month' && clipboard && <p className="clipboard" role="status">
       <Icon name="check" weight={3} />
       {clipboard.kind === 'day' ? `Día ${shortDate(clipboard.date)} copiado: elige «Pegar» en otro día.` : `Semana del ${shortDate(clipboard.monday)} copiada: elige «Pegar semana» en otra.`}
       <button type="button" className="tinted-button small" onClick={() => setClipboard(null)}>Soltar</button>
     </p>}
 
-    {view !== 'month' && <CalendarAgenda view={view} dates={view === 'week' ? weekDays(monday) : [anchor]} byDate={byDate} loaded={loaded} now={now}
+    {view === 'week' && <CalendarAgenda dates={weekDays(monday)} selected={anchor} onSelect={setAnchor} byDate={byDate} loaded={loaded} now={now}
       athleteCount={athletes.length} onOpen={(date) => setEditing({ date })} />}
 
     {view === 'month' && <div className="calendar" aria-busy={!loaded} style={group ? { '--b': `var(${group.color})` } : undefined}>

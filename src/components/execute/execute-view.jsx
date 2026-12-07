@@ -149,23 +149,7 @@ function Moves({ ex, go, records, loading, onOpenRecord }) {
 
 /* ---------- Working screen ---------- */
 function Workbench({ ex, setEx, go, settings, records, onOpenSettings }) {
-  const simple = !!settings.simple;
-  const load = computeLoad(ex, settings, simple);
-  const adjusted = !simple && (ex.extra.length > 0 || ex.minus.length > 0);
-  const resetAdj = { extra: [], minus: [] };
   const group = ex.free ? null : moveInfo(ex.move).group;
-  const diff = load.target - load.start;
-  const status = !adjusted ? null : diff > 0 ? 'over' : diff < 0 ? 'under' : 'exact';
-  const panel = PANELS.includes(ex.panel) ? ex.panel : 'load';
-
-  // Store a desired load as the difference against the selected option.
-  const addPlate = (plate) => load.plates && setEx({ extra: [...ex.extra, plate].sort((a, b) => b - a) });
-  const removePlate = (item) => {
-    if (simple) return;
-    if (item.extra) { const extra = [...ex.extra]; extra.splice(extra.indexOf(item.p), 1); setEx({ extra }); }
-    else setEx({ minus: [...ex.minus, item.p] });
-  };
-
   return <div className="workbench" style={block(group ? group.color : '--ink')}>
     {/* Navigation and the weight stay at the top while the rest scrolls. */}
     <div className="wb-head">
@@ -174,36 +158,87 @@ function Workbench({ ex, setEx, go, settings, records, onOpenSettings }) {
         <h1 className="wb-title">{ex.free ? 'Cálculo libre' : ex.move}</h1>
         <span className="wb-actions">
           {ex.free
-            ? <button type="button" className="nav-text" onClick={() => setEx({ base: 0, ...resetAdj, sel: 0, pct: DEFAULT_PCT })}>Limpiar</button>
+            ? <button type="button" className="nav-text" onClick={() => setEx({ base: 0, extra: [], minus: [], sel: 0, pct: DEFAULT_PCT })}>Limpiar</button>
             : <button type="button" className="nav-icon" aria-label="Cálculo libre" onClick={() => go(FREE_PATCH)}><Icon name="pencil" /></button>}
           <button type="button" className="nav-icon" aria-label="Barra y discos" onClick={onOpenSettings}><Icon name="gear" /></button>
         </span>
       </nav>
-      <section className="weight-card" data-tour="weight" aria-label="Peso total">
-        {ex.base > 0
-          ? <div className="hero">
-            <div className="hero-weight display num" key={load.target}>{load.target}<small>lb</small></div>
-            <div className="hero-meta num">
-              <b>{num(adjusted ? load.target / ex.base * 100 : ex.pct)}% de {num(ex.base)}</b>
-              <span>{toKg(load.target)} kg</span>
-            </div>
-          </div>
-          : <p className="hero-empty">{ex.free ? 'Escribe un peso y el porcentaje para empezar' : 'Sin PR para este RM'}</p>}
-        {ex.base > 0 && adjusted && <TargetStatus status={status} load={load} pct={ex.pct} onReset={() => setEx(resetAdj)} />}
-        <BaseControls ex={ex} setEx={setEx} records={records} resetAdj={resetAdj} />
-      </section>
+      <WeightCard ex={ex} setEx={setEx} settings={settings} records={records} />
     </div>
+    <LoadPanel ex={ex} setEx={setEx} settings={settings} />
+  </div>;
+}
 
-    {ex.base > 0 && <div className={`workbench-panel${simple ? ' simple' : ''}`}>
-      {!simple && <div data-tour="exec-panel">
-        <SegmentedControl label="Vista" value={panel} onChange={(next) => setEx({ panel: next })}
-          options={[{ value: 'load', label: 'Barra' }, { value: 'pcts', label: 'Porcentajes' }]} />
-      </div>}
-      {panel === 'load' || simple
-        ? <LoadCard load={load} ex={ex} setEx={setEx} settings={settings} simple={simple} onAdd={addPlate} onRemove={removePlate} />
-        : <Percents base={ex.base} current={adjusted ? null : ex.pct} settings={settings}
-          onPick={(pct) => setEx({ pct, ...resetAdj, sel: 0 })} />}
+/**
+ * The weight, its percentage and the RM and percentage controls. With `editable`, the weight is a
+ * field: typing pounds sets the percentage that gives them, and the barbell follows.
+ */
+export function WeightCard({ ex, setEx, settings, records, editable = false }) {
+  const simple = !!settings.simple;
+  const load = computeLoad(ex, settings, simple);
+  const adjusted = !simple && (ex.extra.length > 0 || ex.minus.length > 0);
+  const diff = load.target - load.start;
+  const status = !adjusted ? null : diff > 0 ? 'over' : diff < 0 ? 'under' : 'exact';
+  const resetAdj = { extra: [], minus: [] };
+  return <section className="weight-card" data-tour="weight" aria-label="Peso total">
+    {ex.base > 0
+      ? <div className="hero">
+        {editable
+          ? <WeightField value={load.target} onCommit={(weight) => setEx({ pct: Math.max(settings.bar, weight) / ex.base * 100, ...resetAdj, sel: 0 })} />
+          : <div className="hero-weight display num" key={load.target}>{load.target}<small>lb</small></div>}
+        <div className="hero-meta num">
+          <b>{num(adjusted || editable ? load.target / ex.base * 100 : ex.pct)}% de {num(ex.base)}</b>
+          <span>{toKg(load.target)} kg</span>
+        </div>
+      </div>
+      : <p className="hero-empty">{ex.free ? 'Escribe un peso y el porcentaje para empezar' : 'Sin PR para este RM'}</p>}
+    {ex.base > 0 && adjusted && <TargetStatus status={status} load={load} pct={ex.pct} onReset={() => setEx(resetAdj)} />}
+    <BaseControls ex={ex} setEx={setEx} records={records} resetAdj={resetAdj} />
+  </section>;
+}
+
+// The weight in pounds as a field; a typed weight is rounded to 5 lb when it is applied.
+function WeightField({ value, onCommit }) {
+  const [text, setText] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (!editing) setText(String(value)); }, [value, editing]);
+  function commit() {
+    setEditing(false);
+    const weight = round5(parseFloat(text.replace(',', '.')));
+    if (weight > 0 && weight !== value) onCommit(weight); else setText(String(value));
+  }
+  return <label className="hero-weight hero-input display num">
+    <input inputMode="decimal" aria-label="Peso en libras" enterKeyHint="done" value={text} style={{ width: `${Math.max(2, text.length) + 0.4}ch` }}
+      onFocus={(event) => { setEditing(true); event.currentTarget.select(); }} onChange={(event) => setText(event.target.value)}
+      onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+    <small>lb</small>
+  </label>;
+}
+
+/** The barbell, or the percentage table, under the weight card. */
+export function LoadPanel({ ex, setEx, settings }) {
+  const simple = !!settings.simple;
+  const load = computeLoad(ex, settings, simple);
+  const adjusted = !simple && (ex.extra.length > 0 || ex.minus.length > 0);
+  const panel = PANELS.includes(ex.panel) ? ex.panel : 'load';
+  const resetAdj = { extra: [], minus: [] };
+  // Store a desired load as the difference against the selected option.
+  const addPlate = (plate) => load.plates && setEx({ extra: [...ex.extra, plate].sort((a, b) => b - a) });
+  const removePlate = (item) => {
+    if (simple) return;
+    if (item.extra) { const extra = [...ex.extra]; extra.splice(extra.indexOf(item.p), 1); setEx({ extra }); }
+    else setEx({ minus: [...ex.minus, item.p] });
+  };
+  if (!(ex.base > 0)) return null;
+  return <div className={`workbench-panel${simple ? ' simple' : ''}`}>
+    {!simple && <div data-tour="exec-panel">
+      <SegmentedControl label="Vista" value={panel} onChange={(next) => setEx({ panel: next })}
+        options={[{ value: 'load', label: 'Barra' }, { value: 'pcts', label: 'Porcentajes' }]} />
     </div>}
+    {panel === 'load' || simple
+      ? <LoadCard load={load} ex={ex} setEx={setEx} settings={settings} simple={simple} onAdd={addPlate} onRemove={removePlate} />
+      : <Percents base={ex.base} current={adjusted ? null : ex.pct} settings={settings}
+        onPick={(pct) => setEx({ pct, ...resetAdj, sel: 0 })} />}
   </div>;
 }
 

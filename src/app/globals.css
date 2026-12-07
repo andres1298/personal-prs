@@ -1060,42 +1060,55 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 .plan-head h2 { font-size: clamp(20px, 6.4vw, 26px); overflow-wrap: anywhere; }
 .plan-tag { flex: none; padding: 4px 9px; border-radius: 8px; background: var(--c); color: var(--block-ink); font-size: 12px; font-weight: 800; }
 .plan-notes { margin: 0 2px 14px; color: var(--ink2); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.plan-block { margin-bottom: 24px; padding: 18px 18px 8px; border-radius: var(--radius); background: var(--surface); box-shadow: inset 5px 0 0 var(--b); }
-.plan-block-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
-.plan-block-head h3 { font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.plan-block { margin-bottom: 18px; padding: 14px 16px 6px 20px; border-radius: var(--radius); background: var(--surface); box-shadow: inset 5px 0 0 var(--b); }
 .plan-letter { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--b); color: var(--block-ink); font-size: 16px; }
-.plan-block-title { flex: 1; min-width: 0; display: grid; gap: 6px; }
-.plan-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
-.plan-tags span { padding: 3px 7px; border-radius: 7px; background: var(--surface2); color: var(--ink2); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.plan-tags span[data-kind="format"] { background: var(--b); color: var(--block-ink); letter-spacing: .04em; }
-.plan-block-foot { display: flex; gap: 8px; padding: 14px 0 10px; box-shadow: inset 0 1px 0 var(--line); }
-.plan-outline {
-  flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 12px;
-  box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink2); font-size: 14px; font-weight: 800; transition: transform .2s var(--ease), color .2s, box-shadow .2s;
+/* Block head (athlete plan and coach calendar): the kind in the block's color, then its numbers as tinted pills. */
+.block-head { display: grid; gap: 8px; padding-bottom: 12px; box-shadow: inset 0 -1px 0 var(--line); }
+.block-kind { margin: 0; color: var(--b); font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; overflow-wrap: anywhere; }
+.block-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.block-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 7px; white-space: nowrap;
+  background: color-mix(in srgb, var(--b) 16%, var(--surface)); color: var(--ink2); font-size: 13px; font-weight: 600;
 }
-.plan-outline svg { width: 14px; height: 14px; flex: none; color: var(--b); }
-.plan-outline:hover, .plan-outline[aria-expanded="true"] { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--b); }
-.plan-outline:active { transform: scale(.97); }
-.plan-rounds { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 0 4px; box-shadow: inset 0 1px 0 var(--line); color: var(--ink); font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.plan-rounds svg { width: 16px; height: 16px; flex: none; color: var(--b); }
-.plan-rounds + .plan-item { box-shadow: none; }
-.plan-rest { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 0; box-shadow: inset 0 1px 0 var(--line); color: var(--ink2); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.plan-rest svg { width: 15px; height: 15px; flex: none; color: var(--b); }
-.plan-item { padding: 14px 0; box-shadow: inset 0 1px 0 var(--line); }
-.plan-item-main { display: flex; align-items: center; gap: 10px; }
+.block-pill b { color: var(--ink); font-size: 14px; font-weight: 900; }
+.block-pill svg { width: 14px; height: 14px; flex: none; color: var(--b); }
+.block-head + .plan-notes { margin: 12px 2px 0; }
+.plan-block-foot { display: flex; gap: 8px; padding: 10px 0; }
+.plan-action {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 0 12px; border-radius: 14px;
+  background: var(--surface2); color: var(--ink); font-size: 16px; font-weight: 800; transition: transform .2s var(--ease);
+}
+.plan-action.go { background: var(--b); color: var(--block-ink); }
+.plan-action svg { width: 18px; height: 18px; flex: none; }
+.plan-action:active { transform: scale(.97); }
+.plan-item { padding: 16px 0; }
+.plan-item + .plan-item { box-shadow: inset 0 1px 0 var(--line); }
+.plan-item-main { display: flex; align-items: center; gap: 12px; }
+.plan-reps { flex: none; min-width: 40px; color: var(--b); font-size: 30px; text-align: center; }
 .plan-item-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.plan-item-text b { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
-.plan-item-text span { color: var(--ink2); font-size: 14px; font-weight: 600; }
-.plan-item-text .plan-rx { color: var(--ink); font-variant-numeric: tabular-nums; }
+.plan-item-text b { font-size: 20px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.plan-item-text span { color: var(--ink2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-item-text .plan-own { color: var(--ink); }
 .plan-item .plan-notes { margin: 8px 0 0; font-size: 14px; }
+/* The weight is a button: it opens the barbell to see the plates or change it. */
 .plan-weight {
-  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 12px;
-  background: var(--b); color: var(--block-ink); transition: transform .2s var(--ease);
+  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 12px; border-radius: 12px;
+  background: var(--surface2); color: var(--ink); transition: transform .2s var(--ease);
 }
-.plan-weight span { font-size: 24px; }
-.plan-weight small { font-size: 12px; margin-left: 2px; }
-.plan-weight svg { width: 18px; height: 18px; }
+.plan-weight span { font-size: 26px; }
+.plan-weight small { font-size: 12px; margin-left: 2px; color: var(--ink2); text-transform: none; }
+.plan-weight svg { width: 18px; height: 18px; color: var(--b); }
 .plan-weight:active { transform: scale(.95); }
+/* The Execute calculator inside a sheet over the session: same parts, sized to the sheet. */
+.bar-sheet-body { min-height: 0; padding-bottom: 8px; }
+.bar-sheet-body .barbell { flex: none; height: 150px; }
+.bar-sheet-use { width: 100%; min-height: 58px; }
+.hero-input { display: flex; align-items: baseline; }
+.hero-input input {
+  padding: 0; border: 0; border-bottom: 2px dashed var(--line); background: transparent; outline: none;
+  color: inherit; font: inherit; letter-spacing: inherit;
+}
+.hero-input input:focus { border-bottom-color: var(--accent); }
 .plan-missing { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; padding: 0; color: var(--ink2); font-size: 14px; font-weight: 700; text-align: left; }
 button.plan-missing { min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .plan-missing svg { flex: none; width: 14px; height: 14px; }
