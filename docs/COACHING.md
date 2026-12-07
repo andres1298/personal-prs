@@ -27,7 +27,7 @@ One session per day and target (a group or one athlete), on any date, past ones 
 
 `TrainingSession.content` is JSON validated by `normalizeContent` in `src/lib/training.js`:
 
-- **Blocks** have a title, notes (for example "RPE 8") and an optional score the athlete records: time, repetitions or weight.
+- **Blocks** have a title, notes (for example "RPE 8") and an optional score the athlete records: time, rounds + reps, repetitions, calories, meters or weight. The lowest time wins; every other score is higher is better.
 - A block can carry a **timer** (AMRAP, EMOM, For Time or Tabata with its times and rounds, a timer-engine config). The coach adds a WOD by its kind, so the clock comes configured, and any block can have one. The athlete starts exactly that configuration on the app's timer from the block's header. A block has one color: its timer's when it has one, otherwise its first movement's family, and neutral for text.
 - **Lines** have a movement from the catalog or free text, sets, reps, a load and whether the athlete logs weight and reps. The coach decides per line; lines that are not logged are informative.
 - A **complex** is a line whose `parts` list its movements in order with their reps ("1 Clean + 2 Split Jerk"). It has no record of its own, so its percentage is of one of its movements' records, or the coach creates it as a movement so athletes keep its record.

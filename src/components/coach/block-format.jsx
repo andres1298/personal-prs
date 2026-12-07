@@ -15,7 +15,7 @@ import { Choice } from './line-editor';
  */
 export const FORMATS = ['rounds', 'fortime', 'amrap', 'emom', 'tabata'];
 const FORMAT_CHOICES = FORMATS.map((value) => ({ value, label: value === 'rounds' ? 'Rondas' : TEMPLATES[value].name }));
-const SCORE_OF = { rounds: 'none', fortime: 'time', amrap: 'reps', emom: 'none', tabata: 'reps' };
+const SCORE_OF = { rounds: 'none', fortime: 'time', amrap: 'rounds', emom: 'none', tabata: 'reps' };
 /** Formats where the block's own rounds apply; the others count rounds on their clock. */
 const ROUNDED = ['rounds', 'fortime'];
 export const formatOf = (block) => block.timer?.type ?? 'rounds';

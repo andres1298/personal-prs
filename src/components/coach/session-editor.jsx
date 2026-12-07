@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { bestRecord, formatValue, moveInfo } from '../../lib/catalog';
+import { bestRecord, moveInfo } from '../../lib/catalog';
 import {
-  allItems, itemName, ladderText, LIMITS, newBlock, newItem, resolveLoad, volumeText,
+  allItems, formatScore, itemName, ladderText, LIMITS, newBlock, newItem, resolveLoad, volumeText,
 } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import { SegmentedControl } from '../ui/controls';
@@ -12,7 +12,7 @@ import LineEditor, { Choice } from './line-editor';
 import { blockColor, PlanPreview } from '../plan/plan-view';
 import BlockFormat, { commonValue, formatOf, TIMED } from './block-format';
 
-const SCORE_OPTIONS = [{ value: 'none', label: 'Nada' }, { value: 'time', label: 'Tiempo' }, { value: 'reps', label: 'Repeticiones' }, { value: 'weight', label: 'Peso' }];
+const SCORE_OPTIONS = [{ value: 'none', label: 'Nada' }, { value: 'time', label: 'Tiempo' }, { value: 'rounds', label: 'Rondas + reps' }, { value: 'reps', label: 'Repeticiones' }, { value: 'calories', label: 'Calorías' }, { value: 'distance', label: 'Metros' }, { value: 'weight', label: 'Peso' }];
 const letter = (index) => String.fromCharCode(65 + index);
 const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const clock = (value) => new Date(value).toLocaleString('es-CR', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -355,7 +355,7 @@ function Results({ sessionId, content, focusAthleteId, api }) {
         </p>;
       })}
       {scores.map((block) => <p className="result-line" key={block.id}>
-        <span>{block.title || 'Resultado'}</span><b className="num">{formatValue(athlete.results.blocks[block.id].value, block.score)}</b>
+        <span>{block.title || 'Resultado'}</span><b className="num">{formatScore(athlete.results.blocks[block.id], block.score)}</b>
       </p>)}
       {athlete.comments.map((comment) => <p key={comment.id} className="bubble" data-mine={comment.authorId !== athlete.id}>
         {comment.body}<small>{clock(comment.createdAt)}</small>
