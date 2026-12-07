@@ -3,7 +3,7 @@
 // /api/coach/stats — { athletes, sessions, logs } — and plain YYYY-MM-DD dates.
 //   athlete: { id, name, groupIds, since }       session: { id, date, title, groupId, athleteId, content }
 //   log:     { sessionId, athleteId, completedAt, results }
-import { addDays, allItems, itemName, weekStart } from './training.js';
+import { addDays, allItems, compareScores, itemName, weekStart } from './training.js';
 
 const logKey = (sessionId, athleteId) => `${sessionId}:${athleteId}`;
 const rate = (completed, assigned) => (assigned ? completed / assigned : null);
@@ -117,15 +117,17 @@ export function sessionBoard(index, session, athletes) {
       started: Boolean(log),
       lines: items.filter((item) => log?.results.items[item.id]).map((item) => ({ name: itemName(item), ...log.results.items[item.id] })),
       scores: session.content.blocks.filter((block) => log?.results.blocks[block.id])
-        .map((block) => ({ name: block.title || 'Resultado', type: block.score, value: log.results.blocks[block.id].value })),
+        .map((block) => ({ name: block.title || 'Resultado', type: block.score, ...log.results.blocks[block.id] })),
     };
   });
 }
 
 /**
  * One session in numbers: how many of its athletes finished it, and for every line and block
- * score they logged, each athlete's value with the average and the best (the lowest for a time,
- * the highest otherwise). `metrics` follow the session's order; ones nobody logged are left out.
+ * score they logged, each athlete's value with the average, the median and the best (the lowest
+ * for a time, the highest otherwise). Rounds + reps have no average, since the reps in a round are
+ * unknown: the median, which is a real result, stands in.
+ * `metrics` follow the session's order; ones nobody logged are left out.
  */
 export function sessionStats(index, session, athletes) {
   const rows = sessionBoard(index, session, athletes);
@@ -133,17 +135,16 @@ export function sessionStats(index, session, athletes) {
   const logs = rows.map((row) => ({ athlete: row.athlete, results: index.logOf(session.id, row.athlete.id)?.results }));
   const metric = (key, name, kind, entries) => {
     if (!entries.length) return null;
-    const values = entries.map((entry) => entry.value);
-    const bestValue = kind === 'time' ? Math.min(...values) : Math.max(...values);
-    const sorted = [...entries].sort((a, b) => (kind === 'time' ? a.value - b.value : b.value - a.value));
-    return { key, name, kind, entries: sorted, average: values.reduce((sum, value) => sum + value, 0) / values.length, best: sorted.find((entry) => entry.value === bestValue) };
+    const sorted = [...entries].sort((a, b) => compareScores(a, b, kind));
+    const average = kind === 'rounds' ? null : sorted.reduce((sum, entry) => sum + entry.value, 0) / sorted.length;
+    return { key, name, kind, entries: sorted, average, median: sorted[Math.floor(sorted.length / 2)], best: sorted[0] };
   };
   const metrics = session.content.blocks.flatMap((block) => [
     ...block.items.map((item) => metric(item.id, itemName(item), 'weight', logs
       .filter((log) => log.results?.items[item.id]?.weight > 0)
       .map((log) => ({ athlete: log.athlete, value: log.results.items[item.id].weight, reps: log.results.items[item.id].reps ?? null })))),
     block.score === 'none' ? null : metric(block.id, block.title || 'Resultado', block.score, logs
-      .filter((log) => log.results?.blocks[block.id]).map((log) => ({ athlete: log.athlete, value: log.results.blocks[block.id].value }))),
+      .filter((log) => log.results?.blocks[block.id]).map((log) => ({ athlete: log.athlete, ...log.results.blocks[block.id] }))),
   ]).filter(Boolean);
   return { rows, total: rows.length, completed, rate: rows.length ? completed / rows.length : null, metrics };
 }

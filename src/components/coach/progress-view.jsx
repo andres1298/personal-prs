@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatValue, today as todayDate } from '../../lib/catalog';
+import { today as todayDate } from '../../lib/catalog';
 import { attendance, indexStats, loggedLoads, loggedMovements, sessionStats, summarize } from '../../lib/coach-stats';
-import { addDays, weekStart } from '../../lib/training';
+import { addDays, formatScore, weekStart } from '../../lib/training';
 import Icon from '../ui/icon';
 import Chart from './chart';
 import { Choice } from './line-editor';
@@ -191,8 +191,22 @@ function Attendance({ index, athletes, today, onPick }) {
   </div>;
 }
 
-const metricValue = (metric, value) => (metric.kind === 'weight' ? `${Math.round(value)} lb` : formatValue(metric.kind === 'time' ? Math.round(value) : Math.round(value * 10) / 10, metric.kind));
-const KIND_COLORS = { weight: '--b-blue', time: '--b-yellow', reps: '--b-green' };
+// A line's weight or a block's result as text. Averages and axis ticks come as bare numbers.
+const metricValue = (metric, score) => formatScore(typeof score === 'number'
+  ? { value: metric.kind === 'reps' ? Math.round(score * 10) / 10 : Math.round(score) } : score, metric.kind);
+// Bar length: extra reps are a fraction of a round, always below the next full one.
+const barValue = (metric, entry) => (metric.kind === 'rounds'
+  ? entry.value + (entry.reps ?? 0) / (Math.max(...metric.entries.map((other) => other.reps ?? 0)) + 1) : entry.value);
+const KINDS = {
+  weight: { color: '--b-blue', best: 'Peso más alto', short: 'peso' },
+  time: { color: '--b-yellow', best: 'Mejor tiempo', short: 'tiempo' },
+  rounds: { color: '--b-green', best: 'Más rondas', short: 'rondas' },
+  reps: { color: '--b-green', best: 'Más repeticiones', short: 'reps' },
+  calories: { color: '--b-pink', best: 'Más calorías', short: 'cal' },
+  distance: { color: '--b-cyan', best: 'Más metros', short: 'metros' },
+};
+// A line's `reps` go with its weight; they are not part of the value.
+const entryText = (metric, entry) => metricValue(metric, metric.kind === 'weight' ? entry.value : entry);
 
 /**
  * One past session in numbers: how many finished it, then for the line or score picked, the
@@ -207,7 +221,7 @@ function SessionPanel({ index, stats: lookup, athletes, today, from, deps }) {
   const session = sessions[at];
   const stats = useMemo(() => (session ? sessionStats(lookup, session, athletes) : null), [lookup, session, athletes]);
   const title = 'Estadísticas por sesión';
-  const hint = 'Cumplimiento, tiempos y pesos de una sesión, persona por persona.';
+  const hint = 'Cumplimiento, resultados y pesos de una sesión, persona por persona.';
   if (!session) return <Card index={index} wide title={title} hint={hint}><Empty>Todavía no hay sesiones pasadas en este periodo.</Empty></Card>;
   const metric = stats.metrics.find((candidate) => candidate.key === metricKey) ?? stats.metrics[0];
 
@@ -223,35 +237,35 @@ function SessionPanel({ index, stats: lookup, athletes, today, from, deps }) {
     <div className="session-facts" key={session.id}>
       <p style={{ '--c': `var(${rateColor(stats.rate)})` }}><small>Cumplimiento</small><b className="display num">{percent(stats.rate)}</b><span>{stats.completed} de {stats.total} la completaron</span></p>
       {metric && <>
-        <p style={{ '--c': `var(${KIND_COLORS[metric.kind]})` }}><small>{metric.kind === 'time' ? 'Mejor tiempo' : metric.kind === 'weight' ? 'Peso más alto' : 'Más repeticiones'}</small>
-          <b className="display num">{metricValue(metric, metric.best.value)}</b><span>{metric.best.athlete.name}</span></p>
-        <p style={{ '--c': 'var(--surface2)' }}><small>Promedio</small><b className="display num">{metricValue(metric, metric.average)}</b>
+        <p style={{ '--c': `var(${KINDS[metric.kind].color})` }}><small>{KINDS[metric.kind].best}</small>
+          <b className="display num">{entryText(metric, metric.best)}</b><span>{metric.best.athlete.name}</span></p>
+        <p style={{ '--c': 'var(--surface2)' }}><small>{metric.average == null ? 'Mediana' : 'Promedio'}</small><b className="display num">{metricValue(metric, metric.average ?? metric.median)}</b>
           <span>{metric.entries.length} {metric.entries.length === 1 ? 'registro' : 'registros'} en {metric.name}</span></p>
       </>}
     </div>
 
     {metric ? <>
       {stats.metrics.length > 1 && <Choice label="Qué comparar" size="small" value={metric.key} onChange={setMetricKey}
-        options={stats.metrics.map((candidate) => ({ value: candidate.key, label: `${candidate.name} · ${candidate.kind === 'time' ? 'tiempo' : candidate.kind === 'weight' ? 'peso' : 'reps'}` }))} />}
+        options={stats.metrics.map((candidate) => ({ value: candidate.key, label: `${candidate.name} · ${KINDS[candidate.kind].short}` }))} />}
       <Chart deps={[...deps, session.id, metric.key]} height={Math.max(150, 56 + metric.entries.length * 40)}
-        summary={`${metric.name}: ${metric.entries.map((entry) => `${entry.athlete.name} ${metricValue(metric, entry.value)}`).join(', ')}`}
+        summary={`${metric.name}: ${metric.entries.map((entry) => `${entry.athlete.name} ${entryText(metric, entry)}`).join(', ')}`}
         build={({ token }) => ({
           type: 'bar',
           data: { labels: metric.entries.map((entry) => entry.athlete.name), datasets: [{
-            data: metric.entries.map((entry) => entry.value), backgroundColor: token(KIND_COLORS[metric.kind]), borderRadius: 8, borderSkipped: false, maxBarThickness: 28,
+            data: metric.entries.map((entry) => barValue(metric, entry)), backgroundColor: token(KINDS[metric.kind].color), borderRadius: 8, borderSkipped: false, maxBarThickness: 28,
           }] },
           options: { indexAxis: 'y',
             scales: { x: { beginAtZero: true, ticks: { callback: (value) => metricValue(metric, value) } }, y: { grid: { display: false }, ticks: { font: { weight: 800, size: 13 } } } },
-            plugins: { tooltip: { callbacks: { label: (context) => { const entry = metric.entries[context.dataIndex]; return `${metricValue(metric, entry.value)}${entry.reps ? ` × ${entry.reps} reps` : ''}`; } } } } },
+            plugins: { tooltip: { callbacks: { label: (context) => { const entry = metric.entries[context.dataIndex]; return `${entryText(metric, entry)}${metric.kind === 'weight' && entry.reps ? ` × ${entry.reps} reps` : ''}`; } } } } },
         })} />
-    </> : <Empty>Nadie anotó tiempos ni pesos en esta sesión.</Empty>}
+    </> : <Empty>Nadie anotó resultados ni pesos en esta sesión.</Empty>}
 
     <div className="board">
       {stats.rows.map((row, rowAt) => <article key={row.athlete.id} className="board-row" data-state={row.completedAt ? 'done' : row.started ? 'partial' : 'missed'} style={{ '--i': rowAt }}>
         <header><b>{row.athlete.name}</b><span>{row.completedAt ? 'Completó' : row.started ? 'Empezó' : 'No la hizo'}</span></header>
         {row.lines.map((line, lineAt) => <p key={lineAt}><span>{line.name}</span>
           <b className="num">{[line.weight != null && `${line.weight} lb`, line.reps != null && `${line.reps} reps`].filter(Boolean).join(' × ')}</b></p>)}
-        {row.scores.map((score, scoreAt) => <p key={`s${scoreAt}`}><span>{score.name}</span><b className="num">{formatValue(score.value, score.type)}</b></p>)}
+        {row.scores.map((score, scoreAt) => <p key={`s${scoreAt}`}><span>{score.name}</span><b className="num">{formatScore(score, score.type)}</b></p>)}
       </article>)}
     </div>
   </Card>;
