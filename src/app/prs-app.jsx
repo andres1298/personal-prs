@@ -186,7 +186,7 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   // The screen going back would show, drawn under the edge swipe.
   const previousScreen = () => <section className="wrap">
     {home === 'plan' && !inExec
-      ? <PlanView plan={plan} records={records} recordsReady={!loadingRecords} userId={userId} active={false} onExecute={() => {}} onAddRecord={() => {}} onSaveRecord={() => {}} />
+      ? <PlanView plan={plan} records={records} recordsReady={!loadingRecords} userId={userId} settings={settings} active={false} onAddRecord={() => {}} onSaveRecord={() => {}} />
       : <ExecuteView ex={tab === 'exec' ? { ...ex, view: ex.view === 'run' && !ex.free ? 'moves' : 'pick' } : ex} setEx={() => {}}
         settings={settings} records={records} loading={loading} banner={banner} onOpenSettings={() => {}} />}
   </section>;
@@ -220,14 +220,6 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   }
   // A prescribed load opens on the barbell: on its movement when the percentage is of its own
   // record, otherwise as a free calculation of the resolved weight.
-  function executeLoad({ movement, rm, pct, base, weight }) {
-    const patch = movement && pct <= 100
-      ? { ...selectMovePatch(records, movement), rm, base, pct }
-      : { view: 'run', free: true, move: null, base: weight, pct: 100, extra: [], minus: [], sel: 0, panel: 'load' };
-    updateSettings({ tab: 'exec' });
-    setEx(patch);
-    window.scrollTo({ top: 0 });
-  }
   // Coach movements arrive with the plan, so joining or leaving one reloads the catalog.
   async function joinPlan(code) {
     const joined = await plan.join(code);
@@ -251,7 +243,7 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
     <TimerPill />
     <main className="page" ref={page} data-focus={focus}>
       {planEnabled && <section className="tab-view wrap" hidden={tab !== 'plan'}>
-        <PlanView plan={plan} records={records} recordsReady={!loadingRecords} userId={userId} active={tab === 'plan'} onExecute={executeLoad} onAddRecord={openForm} onSaveRecord={addRecord} />
+        <PlanView plan={plan} records={records} recordsReady={!loadingRecords} userId={userId} settings={settings} active={tab === 'plan'} onAddRecord={openForm} onSaveRecord={addRecord} />
       </section>}
       <section className="tab-view wrap" hidden={tab !== 'exec'}>
         <ExecuteView ex={ex} setEx={setEx} settings={settings} records={records} loading={loading} banner={banner} onOpenSettings={() => setSettingsOpen(true)}
