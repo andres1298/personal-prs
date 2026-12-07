@@ -15,6 +15,8 @@ const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const SCORE_FIELDS = {
   time: { label: 'Tu tiempo', placeholder: 'mm:ss', inputMode: 'numeric' },
   reps: { label: 'Tus reps', placeholder: 'reps', inputMode: 'numeric' },
+  calories: { label: 'Tus calorías', placeholder: 'cal', inputMode: 'numeric' },
+  distance: { label: 'Tus metros', placeholder: 'm', inputMode: 'numeric' },
   weight: { label: 'Tu peso', placeholder: 'lb', inputMode: 'decimal' },
 };
 /**
@@ -210,9 +212,9 @@ function SessionCard({ session, plan, records, recordsReady = true, userId, acti
     if (Object.keys(clean).length) items[item.id] = clean; else delete items[item.id];
     persist({ ...results, items }, patch.weight != null || (patch.reps != null && clean.weight != null) ? item : null);
   };
-  const setScore = (block, value) => {
+  const setScore = (block, score) => {
     const blocks = { ...results.blocks };
-    if (value == null) delete blocks[block.id]; else blocks[block.id] = { value };
+    if (score == null) delete blocks[block.id]; else blocks[block.id] = score;
     persist({ ...results, blocks });
   };
   async function toggleDone() {
@@ -263,8 +265,8 @@ function PlanBlock({ block, index, content, results, bestOf, recordsReady, divis
       onChange={(patch) => onItemChange(item, patch)} onExecute={onExecute} onAddRecord={onAddRecord} />)}
     {/* The rest comes after the lines, as it does in the gym: it closes each round. */}
     {block.rest && <p className="plan-rest"><Icon name="pause" weight={2.4} />{restText(block)}</p>}
-    {open && block.score !== 'none' && <ScoreField type={block.score} value={results.blocks[block.id]?.value}
-      cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onChange={(value) => onScoreChange(block, value)} />}
+    {open && block.score !== 'none' && <ScoreField type={block.score} score={results.blocks[block.id]}
+      cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onChange={(score) => onScoreChange(block, score)} />}
     {(block.timer || loggable) && <div className="plan-block-foot">
       {block.timer && <StartTimer config={block.timer} />}
       {loggable && <button type="button" className="plan-outline" aria-expanded={open} onClick={() => setLogging(!open)}>
@@ -315,7 +317,7 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
 }
 
 // Saves on blur, so typing never triggers a request per key. An empty field clears the value.
-function LogField({ label, unit, inputMode, value, parse, format = fieldText, onChange }) {
+function LogField({ label, unit, inputMode, value, parse, format = fieldText, allowZero = false, onChange }) {
   const [text, setText] = useState(format(value));
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setText(format(value)); }, [value, format]);
@@ -323,7 +325,7 @@ function LogField({ label, unit, inputMode, value, parse, format = fieldText, on
     const clean = text.trim();
     if (!clean) { setInvalid(false); if (value != null) onChange(null); return; }
     const parsed = parse(clean);
-    if (!(parsed > 0)) { setInvalid(true); return; }
+    if (!(parsed > 0 || (allowZero && parsed === 0))) { setInvalid(true); return; }
     setInvalid(false);
     if (parsed !== value) onChange(parsed);
   }
@@ -390,12 +392,28 @@ function TimeField({ label, value, cap, onChange }) {
   </div>;
 }
 
-function ScoreField({ type, value, cap, onChange }) {
-  const field = SCORE_FIELDS[type];
-  if (type === 'time') return <div className="plan-log score"><TimeField label={field.label} value={value} cap={cap} onChange={onChange} /></div>;
+// Full rounds and the extra reps of the unfinished one, saved together; either one may be zero.
+function RoundsField({ score, onChange }) {
+  const set = (rounds, reps) => onChange(rounds || reps ? { value: rounds, reps } : null);
+  const parse = (max) => (text) => (/^\d+$/.test(text) && Number(text) <= max ? Number(text) : NaN);
   return <div className="plan-log score">
-    <LogField label={field.label} unit={field.placeholder} inputMode={field.inputMode} value={value}
-      parse={(text) => parseValue(text, type)} format={type === 'time' ? formatTime : fieldText} onChange={onChange} />
+    <LogField label="Rondas" unit="0" inputMode="numeric" allowZero value={score?.value} parse={parse(999)}
+      onChange={(rounds) => set(rounds ?? 0, score?.reps ?? 0)} />
+    <LogField label="+ Reps" unit="0" inputMode="numeric" allowZero value={score?.reps} parse={parse(9999)}
+      onChange={(reps) => set(score?.value ?? 0, reps ?? 0)} />
+  </div>;
+}
+
+function ScoreField({ type, score, cap, onChange }) {
+  if (type === 'rounds') return <RoundsField score={score} onChange={onChange} />;
+  const field = SCORE_FIELDS[type];
+  const change = (value) => onChange(value == null ? null : { value });
+  if (type === 'time') return <div className="plan-log score"><TimeField label={field.label} value={score?.value} cap={cap} onChange={change} /></div>;
+  // Calories and meters are whole numbers; the meters of a long row or run take up to six digits.
+  const parse = (text) => (type === 'calories' || type === 'distance'
+    ? (/^\d{1,6}$/.test(text) && Number(text) <= 360000 ? Number(text) : NaN) : parseValue(text, type));
+  return <div className="plan-log score">
+    <LogField label={field.label} unit={field.placeholder} inputMode={field.inputMode} value={score?.value} parse={parse} onChange={change} />
   </div>;
 }
 

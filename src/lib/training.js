@@ -16,12 +16,14 @@
 //   load.base for 'percent': { kind: 'pr', movement, rm } (movement null = the line's own)
 //             or { kind: 'item', itemId } (the weight logged on an earlier line of the session)
 //   log       whether the athlete records what they did; 'max' lines always do
-// results: { items: { [itemId]: { weight?, reps? } }, blocks: { [blockId]: { value } } }
+// results: { items: { [itemId]: { weight?, reps? } }, blocks: { [blockId]: { value, reps? } } }
+//   a block's value is in its score's unit (seconds, reps, lb, calories, meters); for 'rounds' it is
+//   the full rounds and `reps` the extra repetitions of the unfinished one
 
 import { normalizeConfig, TIMER_TYPES } from './timer-engine.js';
 
 export const LOAD_TYPES = ['none', 'weight', 'percent', 'max'];
-export const SCORE_TYPES = ['none', 'time', 'reps', 'weight'];
+export const SCORE_TYPES = ['none', 'time', 'rounds', 'reps', 'calories', 'distance', 'weight'];
 export const BASE_RMS = [1, 3, 5];
 export const DIVISIONS = ['MEN', 'WOMEN'];
 export const LIMITS = { blocks: 12, items: 20, title: 80, notes: 2000, label: 80, reps: 16, comment: 2000, parts: 6, ladder: 10 };
@@ -180,9 +182,33 @@ export function normalizeResults(input) {
   }
   for (const [key, value] of blockEntries) {
     if (!isObject(value)) fail('A score must be an object.');
-    if (value.value != null) blocks[id(key, 'Block id')] = { value: numberIn(value.value, 0.5, 360000, 'Score') };
+    if (value.value == null) continue;
+    if (value.reps == null) {
+      blocks[id(key, 'Block id')] = { value: numberIn(value.value, 0.5, 360000, 'Score') };
+      continue;
+    }
+    // Rounds + reps: zero full rounds is a valid score while there are extra reps.
+    const rounds = numberIn(Math.trunc(value.value), 0, 999, 'Rounds');
+    const reps = numberIn(Math.trunc(value.reps), 0, 9999, 'Extra reps');
+    if (!rounds && !reps) fail('Score is out of range.');
+    blocks[id(key, 'Block id')] = { value: rounds, reps };
   }
   return { items, blocks };
+}
+
+const SCORE_UNITS = { reps: 'reps', calories: 'cal', distance: 'm', weight: 'lb' };
+
+/** A block result as text: "12:05", "5 rondas + 12 reps", "42 cal", "2150 m". */
+export function formatScore({ value, reps }, type) {
+  if (type === 'time') return `${Math.floor(Math.round(value) / 60)}:${String(Math.round(value) % 60).padStart(2, '0')}`;
+  if (type === 'rounds') return `${value} ${value === 1 ? 'ronda' : 'rondas'}${reps ? ` + ${reps} reps` : ''}`;
+  return `${value} ${SCORE_UNITS[type] ?? ''}`.trim();
+}
+
+/** Sorts block results best first: the lowest time, otherwise the highest; extra reps break a tie in rounds. */
+export function compareScores(a, b, type) {
+  if (type === 'time') return a.value - b.value;
+  return b.value - a.value || (type === 'rounds' ? (b.reps ?? 0) - (a.reps ?? 0) : 0);
 }
 
 export const emptyContent = () => ({ blocks: [] });
