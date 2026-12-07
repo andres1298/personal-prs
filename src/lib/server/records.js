@@ -50,6 +50,8 @@ async function findMovement(profileId, input) {
   if (!movement) throw new RecordInputError('Unknown movement.');
   const hidden = await prisma.hiddenMovement.findUnique({ where: { profileId_movementId: { profileId, movementId: movement.id } } });
   if (hidden) throw new RecordInputError('This movement is turned off.');
+  // WOD movements are for programming only and keep no records.
+  if (movement.measurementType === 'NONE') throw new RecordInputError('This movement keeps no records.');
   return movement;
 }
 

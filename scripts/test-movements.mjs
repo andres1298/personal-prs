@@ -102,6 +102,33 @@ test('creates movements in a chosen section and group, reusing the spelling of a
   ]) await assert.rejects(api.createMovement(ownerId, input), api.MovementInputError);
 });
 
+test('own movements declare their equipment; lifts default to the barbell and WOD keeps no records', async () => {
+  const { api, db } = await service({ movements: base() });
+  const lift = await api.createMovement(ownerId, { name: 'Zercher Squat', category: 'LIFT' });
+  assert.deepEqual([lift.equipment, lift.defaultCount, lift.defaultTarget], ['barbell', null, null]);
+  const pull = await api.createMovement(ownerId, { name: 'Rope Climb', category: 'GYMNASTICS' });
+  assert.equal(pull.equipment, 'none');
+  const vest = await api.createMovement(ownerId, { name: 'Lunges con chaleco', category: 'WOD', equipment: 'vest' });
+  assert.deepEqual([vest.category, vest.measurementType, vest.equipment, vest.defaultCount], ['WOD', 'NONE', 'vest', null]);
+  const pair = await api.createMovement(ownerId, { name: 'DB Lunges', category: 'WOD', equipment: 'dumbbell', defaultCount: 2 });
+  assert.deepEqual([pair.equipment, pair.defaultCount], ['dumbbell', 2]);
+  assert.equal((await api.createMovement(ownerId, { name: 'KB Halo', category: 'WOD', equipment: 'kettlebell' })).defaultCount, 1);
+  const bike = await api.createMovement(ownerId, { name: 'Echo Bike', category: 'WOD', equipment: 'airbike' });
+  assert.deepEqual([bike.equipment, bike.defaultTarget], ['airbike', 'cal']);
+  assert.equal((await api.createMovement(ownerId, { name: 'Erg', category: 'WOD', equipment: 'row', defaultTarget: 'm' })).defaultTarget, 'm');
+  // Stored with the database enums.
+  assert.deepEqual(db.movements.find((movement) => movement.name === 'Erg').equipment, 'ROW');
+  assert.deepEqual(db.movements.find((movement) => movement.name === 'Erg').defaultTarget, 'METERS');
+  for (const input of [
+    { name: 'Bad', category: 'WOD', equipment: 'sled' }, { name: 'Bad', category: 'WOD', equipment: 'BARBELL' },
+    { name: 'Bad', category: 'WOD', equipment: 'dumbbell', defaultCount: 3 }, { name: 'Bad', category: 'WOD', equipment: 'vest', defaultCount: 1 },
+    { name: 'Bad', category: 'WOD', equipment: 'row', defaultTarget: 'km' }, { name: 'Bad', category: 'WOD', equipment: 'kettlebell', defaultTarget: 'cal' },
+    { name: 'Bad', category: 'WOD', measurementType: 'WEIGHT' },
+  ]) await assert.rejects(api.createMovement(ownerId, input), api.MovementInputError);
+  // Shared rows read before the migration have no equipment.
+  assert.equal((await api.listMovements(ownerId)).find((movement) => movement.name === 'Back Squat').equipment, 'none');
+});
+
 test('rejects invalid, duplicate and excess movements', async () => {
   const { api, db } = await service({ movements: base() });
   for (const input of [

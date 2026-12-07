@@ -1,7 +1,7 @@
 import 'server-only';
 import { getPrisma } from './prisma.js';
 import { activeCoachIds, assertCoachOf, CoachingError, requireId } from './coaching.js';
-import { emptyResults, isDate, LIMITS, normalizeContent, normalizeResults } from '../training.js';
+import { checkLoggedWeights, emptyResults, isDate, LIMITS, normalizeContent, normalizeResults } from '../training.js';
 
 const MAX_RANGE_DAYS = 400;
 const ACTIVITY_DAYS = 14;
@@ -345,11 +345,12 @@ export async function saveLog(athleteId, sessionId, input, now = new Date()) {
   const prisma = getPrisma();
   const session = await visibleSession(prisma, id, sessionId);
   const key = { sessionId_athleteId: { sessionId: session.id, athleteId: id } };
+  const existing = data.completedAt || data.results
+    ? await prisma.sessionLog.findUnique({ where: key, select: { completedAt: true, results: true } }) : null;
+  // Dumbbell and kettlebell weights come from the standard list or the coach's; saved ones stay.
+  if (data.results) checkLoggedWeights(session.content, data.results, existing?.results);
   // Finishing twice keeps the first time, which is the one the coach's activity shows.
-  if (data.completedAt) {
-    const existing = await prisma.sessionLog.findUnique({ where: key, select: { completedAt: true } });
-    if (existing?.completedAt) data.completedAt = existing.completedAt;
-  }
+  if (data.completedAt && existing?.completedAt) data.completedAt = existing.completedAt;
   const log = await prisma.sessionLog.upsert({
     where: key, update: data, create: { sessionId: session.id, athleteId: id, results: emptyResults(), ...data },
   });

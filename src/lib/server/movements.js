@@ -8,7 +8,13 @@ export const MAX_CUSTOM_MOVEMENTS = 30;
 export const MOVEMENT_NAME_MAX = 40;
 export const GROUP_NAME_MAX = 24;
 const CUSTOM_GROUP = 'Custom';
-const CATEGORY_TYPES = { LIFT: 'WEIGHT', CARDIO: 'TIME', BENCHMARK: 'TIME', GYMNASTICS: 'REPS' };
+const CATEGORY_TYPES = { LIFT: 'WEIGHT', CARDIO: 'TIME', BENCHMARK: 'TIME', GYMNASTICS: 'REPS', WOD: 'NONE' };
+// The API speaks lowercase equipment keys ('dumbbell') and target units ('cal'); the database its enums.
+const EQUIPMENT = ['none', 'barbell', 'dumbbell', 'kettlebell', 'vest', 'row', 'ski', 'bike', 'airbike'];
+const COUNTED = ['dumbbell', 'kettlebell'];
+const MACHINES = ['row', 'ski', 'bike', 'airbike'];
+const TARGET_UNITS = { cal: 'CALORIES', m: 'METERS', time: 'TIME' };
+const TARGET_KEYS = Object.fromEntries(Object.entries(TARGET_UNITS).map(([key, unit]) => [unit, key]));
 
 export class MovementInputError extends Error {}
 export class MovementNotFoundError extends Error {}
@@ -35,6 +41,9 @@ function movementDto(movement, profileId) {
     category: movement.category,
     groupName: movement.groupName,
     measurementType: movement.measurementType,
+    equipment: movement.equipment ? movement.equipment.toLowerCase() : 'none',
+    defaultCount: movement.defaultCount ?? null,
+    defaultTarget: TARGET_KEYS[movement.defaultTarget] ?? null,
     custom: movement.ownerId === profileId,
     // Created by the member's coach: usable like a shared movement, but not theirs to delete or turn off.
     fromCoach: movement.ownerId !== null && movement.ownerId !== profileId,
@@ -62,11 +71,32 @@ function validatedKind(input) {
     }
     return { category: measurementType === 'WEIGHT' ? 'LIFT' : 'BENCHMARK', measurementType };
   }
-  if (!Object.hasOwn(CATEGORY_TYPES, category)) throw new MovementInputError('Category must be LIFT, CARDIO, BENCHMARK or GYMNASTICS.');
+  if (!Object.hasOwn(CATEGORY_TYPES, category)) throw new MovementInputError('Category must be LIFT, CARDIO, BENCHMARK, GYMNASTICS or WOD.');
   if (measurementType !== undefined && measurementType !== CATEGORY_TYPES[category]) {
     throw new MovementInputError('The measurement type does not match the category.');
   }
   return { category, measurementType: CATEGORY_TYPES[category] };
+}
+
+// What the movement is done with. Without one, a lift is on a barbell and anything else has none.
+// Dumbbells and kettlebells start with one or two units (one by default) and machines with a target
+// unit (calories by default); other equipment keeps neither.
+function validatedEquipment(input, category) {
+  const equipment = input.equipment ?? (category === 'LIFT' ? 'barbell' : 'none');
+  if (!EQUIPMENT.includes(equipment)) throw new MovementInputError('Unknown equipment.');
+  const count = input.defaultCount ?? null;
+  const target = input.defaultTarget ?? null;
+  if (count !== null && (!COUNTED.includes(equipment) || (count !== 1 && count !== 2))) {
+    throw new MovementInputError('Only dumbbells and kettlebells start with one or two units.');
+  }
+  if (target !== null && (!MACHINES.includes(equipment) || !Object.hasOwn(TARGET_UNITS, target))) {
+    throw new MovementInputError('Only machines start with a target unit: cal, m or time.');
+  }
+  return {
+    equipment: equipment.toUpperCase(),
+    defaultCount: COUNTED.includes(equipment) ? count ?? 1 : null,
+    defaultTarget: MACHINES.includes(equipment) ? TARGET_UNITS[target ?? 'cal'] : null,
+  };
 }
 
 // Shared movements, the member's own and the ones their coach created, each flagged with the
@@ -91,6 +121,7 @@ export async function createMovement(authUserId, input) {
   if (!input || typeof input !== 'object') throw new MovementInputError('Movement input is required.');
   const name = validatedName(input.name);
   const { category, measurementType } = validatedKind(input);
+  const gear = validatedEquipment(input, category);
   const requestedGroup = input.groupName === undefined ? null : validatedName(input.groupName, GROUP_NAME_MAX);
   try {
     return await getPrisma().$transaction(async (tx) => {
@@ -109,7 +140,7 @@ export async function createMovement(authUserId, input) {
       });
       const movement = await tx.movement.create({
         data: {
-          id: randomUUID(), name, ownerId: profileId, measurementType, category,
+          id: randomUUID(), name, ownerId: profileId, measurementType, category, ...gear,
           groupName: existingGroup?.groupName ?? requestedGroup ?? CUSTOM_GROUP,
         },
       });

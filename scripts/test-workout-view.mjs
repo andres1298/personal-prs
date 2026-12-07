@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setCatalog } from '../src/lib/catalog.js';
+import { buildCatalog, moveInfo, RECORD_TABS, recordCatalog, setCatalog } from '../src/lib/catalog.js';
 import { normalizeContent, newBlock, newItem } from '../src/lib/training.js';
 import {
-  blockRows, blockStats, hasRepsColumn, isBarbellLine, isShortReps, joinLoads, repsText, startExercise,
+  blockRows, blockStats, canLogLoad, divisionWeight, equipmentIcon, fitsColumn, hasRepsColumn, isBarbellLine, isShortReps, joinLoads,
+  lineEquipment, lineVolume, repsText, standardWeights, startExercise,
 } from '../src/lib/workout-view.js';
 
 setCatalog(null);
@@ -132,4 +133,109 @@ test('joining loads', () => {
   assert.equal(joinLoads([]), '');
   assert.equal(joinLoads(['70 % de 1RM']), '70 % de 1RM');
   assert.equal(joinLoads(['62.5 % de 3RM de Back Squat', '67.5 % de 3RM de Back Squat']), '62.5 / 67.5 % de 3RM de Back Squat');
+});
+
+/* ---------- Equipment ---------- */
+const target = (unit, value, women) => ({ unit, value, ...(women ? { women } : {}) });
+
+test('volume per division: reps as written, a machine target for the athlete\'s division', () => {
+  const bike = { movement: 'Air bike', reps: '', target: target('cal', 20, 15) };
+  assert.deepEqual(lineVolume(bike, 'MEN'), { num: '20', unit: 'cal' });
+  assert.deepEqual(lineVolume(bike, 'WOMEN'), { num: '15', unit: 'cal' });
+  assert.deepEqual(lineVolume(bike, null), { num: '20', unit: 'cal', women: '15' }, 'no division: both, the women\'s second');
+  assert.deepEqual(lineVolume(bike), { num: '20', unit: 'cal', women: '15' });
+  const row = { movement: 'Row', reps: '', target: target('m', 1000) };
+  assert.deepEqual(lineVolume(row, 'WOMEN'), { num: '1000', unit: 'm' }, 'one value is for everyone');
+  assert.deepEqual(lineVolume(row, null), { num: '1000', unit: 'm' });
+  assert.deepEqual(lineVolume({ target: target('time', 120, 105) }, null), { num: '2:00', unit: '', women: '1:45' });
+  assert.deepEqual(lineVolume({ sets: 3, target: target('cal', 15) }, 'MEN'), { num: '3×15', unit: 'cal' });
+  assert.deepEqual(lineVolume({ sets: 5, reps: '3' }, 'WOMEN'), { num: '5×3', unit: '' });
+  assert.equal(lineVolume({ reps: '' }, 'MEN'), null);
+  assert.equal(fitsColumn(lineVolume({ target: target('m', 42195) })), false, 'a marathon goes above the name');
+  assert.equal(fitsColumn(lineVolume({ reps: '21-15-9' })), false);
+  assert.equal(fitsColumn(null), false);
+  assert.equal(hasRepsColumn({ items: [{ reps: '21-15-9' }, { reps: '', target: target('cal', 20) }] }), true, 'a target fills the column');
+  assert.equal(hasRepsColumn({ items: [{ reps: '' }, { reps: '', target: target('m', 42195) }] }, 'MEN'), false);
+});
+
+test('equipment comes from the catalog movement; free text has none', () => {
+  setCatalog(null);
+  assert.equal(lineEquipment({ movement: 'Back Squat' }).kind, 'barbell');
+  assert.equal(lineEquipment({ movement: 'DB Box Step-overs' }).key, 'dumbbell');
+  assert.equal(lineEquipment({ movement: 'KB Swings' }).kind, 'unit');
+  assert.equal(lineEquipment({ movement: 'Lunges con chaleco' }).kind, 'vest');
+  assert.equal(lineEquipment({ movement: 'Row' }).kind, 'machine');
+  assert.equal(lineEquipment({ movement: 'Pull-ups' }).kind, 'none');
+  assert.equal(lineEquipment({ movement: '500 m Row' }).kind, 'none', 'a cardio record is not a machine line');
+  assert.equal(lineEquipment({ movement: null, label: 'DB Shoulder Press' }), null);
+  assert.equal(equipmentIcon({ movement: 'DB Box Step-overs', count: 2 }), 'dumbbellPair');
+  assert.equal(equipmentIcon({ movement: 'KB Swings', count: 1 }), 'kettlebell');
+  assert.equal(equipmentIcon({ movement: 'Air bike' }), 'airBike');
+  assert.equal(equipmentIcon({ label: 'x' }), null);
+  assert.deepEqual([moveInfo('DB Thrusters').defaultCount, moveInfo('KB Swings').defaultCount, moveInfo('Row').defaultTarget], [2, 1, 'm']);
+});
+
+test('the barbell is read from the equipment, including the member\'s own movements', () => {
+  setCatalog(buildCatalog([
+    { name: 'Back Squat', category: 'LIFT', groupName: 'Squats', measurementType: 'WEIGHT', custom: false, hidden: false, equipment: 'barbell' },
+    { name: 'Zercher Squat', category: 'LIFT', groupName: 'Squats', measurementType: 'WEIGHT', custom: true, hidden: false, equipment: 'barbell' },
+    { name: 'DB Bench', category: 'LIFT', groupName: 'Presses', measurementType: 'WEIGHT', custom: true, hidden: false, equipment: 'dumbbell', defaultCount: 2 },
+    { name: 'Sandbag Carry', category: 'WOD', groupName: 'Mis movimientos', measurementType: 'NONE', custom: true, hidden: false, equipment: 'none' },
+    // A copy kept on the device from before equipment existed: a lift is on a barbell.
+    { name: 'Front Squat', category: 'LIFT', groupName: 'Squats', measurementType: 'WEIGHT', custom: false, hidden: false },
+    { name: 'KB Swings', category: 'WOD', groupName: 'Kettlebells', measurementType: 'NONE', custom: false, hidden: false, equipment: 'kettlebell', defaultCount: 1 },
+  ]));
+  assert.equal(isBarbellLine({ movement: 'Zercher Squat' }), true);
+  assert.equal(isBarbellLine({ movement: 'Front Squat' }), true);
+  assert.equal(isBarbellLine({ movement: 'DB Bench' }), false, 'a lift done with dumbbells keeps the plain weight');
+  assert.equal(moveInfo('DB Bench').defaultCount, 2);
+  assert.equal(isBarbellLine({ movement: 'KB Swings' }), false);
+  assert.equal(isBarbellLine({ movement: 'Sandbag Carry' }), false);
+  assert.equal(isBarbellLine({ movement: null, parts: [{ reps: 1, movement: 'Zercher Squat' }, { reps: 1, movement: 'KB Swings' }] }), true);
+  // The WOD section is for programming only: Records never shows it.
+  assert.equal(RECORD_TABS.includes('WOD'), false);
+  assert.equal('WOD' in recordCatalog(), false);
+  setCatalog(null);
+});
+
+test('only a dumbbell or kettlebell line the coach asks to log lets the athlete pick the weight', () => {
+  assert.equal(canLogLoad({ movement: 'DB Box Step-overs', count: 2, log: true }), true);
+  assert.equal(canLogLoad({ movement: 'KB Swings', count: 1, log: true }), true);
+  assert.equal(canLogLoad({ movement: 'KB Swings', count: 1, log: false }), false);
+  assert.equal(canLogLoad({ movement: 'Lunges con chaleco', log: true }), false, 'a vest is never picked');
+  assert.equal(canLogLoad({ movement: 'Back Squat', log: true }), false, 'a barbell has its calculator');
+  assert.equal(canLogLoad({ movement: 'Row', log: true }), false);
+  assert.equal(canLogLoad({ label: 'DB Press', log: true }), false);
+});
+
+test('the standard weights, with the coach\'s when it is not one of them', () => {
+  const dumbbells = standardWeights('dumbbell');
+  assert.equal(dumbbells.length, 20);
+  assert.deepEqual([dumbbells[0], dumbbells.at(-1)], [5, 100]);
+  assert.deepEqual(standardWeights('kettlebell'), [18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106]);
+  assert.deepEqual(standardWeights('dumbbell', [50]).length, 20, 'a standard coach weight is not repeated');
+  const offList = standardWeights('dumbbell', [22.5, 110, null, 0]);
+  assert.deepEqual(offList.slice(2, 5), [15, 20, 22.5]);
+  assert.equal(offList.at(-1), 110);
+  assert.equal(offList.length, 22);
+  assert.deepEqual(standardWeights('kettlebell', [40]).slice(2, 5), [35, 40, 44]);
+  assert.deepEqual(standardWeights('vest', [20]), [20]);
+  assert.equal(divisionWeight({ type: 'weight', value: 50, women: 35 }, 'WOMEN'), 35);
+  assert.equal(divisionWeight({ type: 'weight', value: 50 }, 'WOMEN'), 50);
+  assert.equal(divisionWeight({ type: 'weight', value: 50, women: 35 }, null), 50);
+  assert.equal(divisionWeight({ type: 'none' }, 'MEN'), null);
+});
+
+test('coach rows: dumbbells, kettlebells and machine targets', () => {
+  const [db, kb, bike] = rowsOf([
+    { movement: 'DB Box Step-overs', reps: '10', count: 2, load: fixed(50, 35), log: true },
+    { movement: 'KB Swings', reps: '15', count: 1, load: fixed(53, 35) },
+    { movement: 'Air bike', target: { unit: 'cal', value: 20, women: 15 } },
+  ]);
+  assert.equal(db.load, '2 × 50 / 35 lb');
+  assert.equal(kb.load, '1 × 53 / 35 lb');
+  assert.equal(bike.load, '');
+  assert.deepEqual(bike.cell, { num: '20', unit: 'cal', women: '15' });
+  assert.equal(bike.volume, '', 'a target has no reps text');
+  assert.deepEqual(db.cell, { num: '10', unit: '' });
 });

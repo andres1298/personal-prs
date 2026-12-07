@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addDays, addMonths, cloneContent, complexLabel, hasLogging, isDate, loadText, monthWeeks, newBlock, newItem, normalizeContent,
-  normalizeResults, recordCandidate, resolveLoad, TrainingInputError, volumeText, weekStart,
+  addDays, addMonths, checkLoggedWeights, cloneContent, complexLabel, hasLogging, isDate, loadText, monthWeeks, newBlock, newItem, normalizeContent,
+  normalizeResults, recordCandidate, resolveLoad, STANDARD_WEIGHTS, targetText, TrainingInputError, volumeText, weekStart,
 } from '../src/lib/training.js';
 
 const pr = (movement = null, rm = 1) => ({ kind: 'pr', movement, rm });
@@ -167,4 +167,83 @@ test('calendar dates are plain days', () => {
   assert.deepEqual(monthWeeks('2026-11'), ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
   assert.deepEqual(monthWeeks('2027-02'), ['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22']);
   assert.deepEqual([addMonths('2026-12', 1), addMonths('2026-01', -1)], ['2027-01', '2025-12']);
+});
+
+/* ---------- Equipment: dumbbells and kettlebells (count) and machines (target) ---------- */
+const weight = (value, women) => ({ type: 'weight', value, ...(women ? { women } : {}), base: null });
+const NONE = { type: 'none', value: null, base: null };
+const lineOf = (patch) => normalizeContent({ blocks: [newBlock({ items: [newItem(patch)] })] }).blocks[0].items[0];
+const rejects = (patch) => assert.throws(() => lineOf(patch), TrainingInputError, JSON.stringify(patch));
+
+test('a saved line without the new fields keeps its exact shape', () => {
+  const legacy = { id: newItem().id, movement: 'Back Squat', label: '', sets: 5, reps: '3', load: percent(75, pr()), log: true, notes: '' };
+  const clean = normalizeContent({ blocks: [newBlock({ items: [legacy] })] }).blocks[0].items[0];
+  assert.deepEqual(clean, legacy);
+  assert.equal('count' in clean || 'target' in clean, false);
+  const text = newItem({ label: 'DB Shoulder Press', reps: '12', load: weight(50, 35) });
+  assert.deepEqual(Object.keys(lineOf(text)).sort(), ['id', 'label', 'load', 'log', 'movement', 'notes', 'reps', 'sets']);
+});
+
+test('dumbbells and kettlebells: one or two units and a weight per unit, never a percentage', () => {
+  assert.equal(lineOf({ movement: 'DB Box Step-overs', reps: '10', count: 2, load: weight(50, 35) }).count, 2);
+  assert.equal(lineOf({ movement: 'KB Swings', reps: '15', count: 1, load: NONE }).count, 1);
+  for (const count of [0, 3, 1.5, '2', -1]) rejects({ movement: 'DB Snatch', count, load: weight(50) });
+  rejects({ movement: 'DB Snatch', count: 1, load: percent(70, pr('Snatch')) });
+  rejects({ movement: 'KB Swings', count: 1, load: { type: 'max', value: null, base: null } });
+});
+
+test('machines: the target replaces the reps and the load', () => {
+  const row = lineOf({ movement: 'Row', target: { unit: 'm', value: 1000, women: 800 } });
+  assert.deepEqual(row.target, { unit: 'm', value: 1000, women: 800 });
+  assert.equal(row.reps, '');
+  assert.equal(row.load.type, 'none');
+  assert.deepEqual(lineOf({ movement: 'Bike', target: { unit: 'time', value: 120, junk: 1 } }).target, { unit: 'time', value: 120 });
+  assert.deepEqual(lineOf({ movement: 'Ski', target: { unit: 'cal', value: 20, women: null } }).target, { unit: 'cal', value: 20 });
+  // Bad unit, out of range, not whole, women without men, or mixed with reps, a load or a count.
+  rejects({ movement: 'Row', target: { unit: 'km', value: 1 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: -5 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 0 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 1000 } });
+  rejects({ movement: 'Row', target: { unit: 'm', value: 42196 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 12.5 } });
+  rejects({ movement: 'Row', target: { unit: 'time', value: 4 } });
+  rejects({ movement: 'Row', target: { unit: 'time', value: 3601 } });
+  rejects({ movement: 'Row', target: { unit: 'time', value: '2:00' } });
+  rejects({ movement: 'Row', target: { unit: 'cal', women: 15 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 20, women: -1 } });
+  rejects({ movement: 'Row', target: 'cal' });
+  rejects({ movement: 'Row', reps: '10', target: { unit: 'cal', value: 20 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 20 }, load: weight(20) });
+  rejects({ movement: 'Row', count: 1, target: { unit: 'cal', value: 20 } });
+});
+
+test('loads and targets read as the coach wrote them', () => {
+  const content = { blocks: [] };
+  assert.equal(loadText({ count: 2, load: weight(50, 35) }, content), '2 × 50 / 35 lb');
+  assert.equal(loadText({ count: 1, load: weight(53) }, content), '1 × 53 lb', 'a single kettlebell still says 1×');
+  assert.equal(loadText({ load: weight(20, 14) }, content), '20 / 14 lb');
+  assert.equal(loadText({ count: 2, load: NONE }, content), '');
+  assert.equal(targetText({ unit: 'cal', value: 20, women: 15 }), '20 / 15 cal');
+  assert.equal(targetText({ unit: 'm', value: 1000 }), '1000 m');
+  assert.equal(targetText({ unit: 'time', value: 120, women: 105 }), '2:00 / 1:45');
+  assert.equal(volumeText({ reps: '', target: { unit: 'cal', value: 20 } }), '20 cal');
+  assert.equal(volumeText({ sets: 3, reps: '', target: { unit: 'm', value: 500 } }), '3 × 500 m');
+});
+
+test('logged dumbbell and kettlebell weights: standard ones, the coach\'s, or one already saved', () => {
+  assert.deepEqual(STANDARD_WEIGHTS.dumbbell.slice(0, 3), [5, 10, 15]);
+  assert.equal(STANDARD_WEIGHTS.dumbbell.at(-1), 100);
+  assert.deepEqual(STANDARD_WEIGHTS.kettlebell, [18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106]);
+  const db = newItem({ movement: 'DB Snatch', count: 1, load: weight(22.5, 15), log: true });
+  const kb = newItem({ movement: 'KB Swings', count: 1, load: weight(53, 35), log: true });
+  const squat = newItem({ movement: 'Back Squat', reps: '5', load: weight(185), log: true });
+  const content = { blocks: [newBlock({ items: [db, kb, squat] })] };
+  const check = (items, previous) => checkLoggedWeights(content, { items, blocks: {} }, previous);
+  check({ [db.id]: { weight: 45 }, [kb.id]: { weight: 62 } });
+  check({ [db.id]: { weight: 22.5 }, [kb.id]: { weight: 35 } }, null);
+  check({ [squat.id]: { weight: 187.5 } }, null);
+  check({ [kb.id]: { reps: 15 } });
+  assert.throws(() => check({ [db.id]: { weight: 47 } }), TrainingInputError);
+  assert.throws(() => check({ [kb.id]: { weight: 54 } }), TrainingInputError);
+  check({ [db.id]: { weight: 47 } }, { items: { [db.id]: { weight: 47 } } });
 });
