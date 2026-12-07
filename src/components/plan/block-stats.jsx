@@ -1,34 +1,11 @@
-import { ladderText } from '../../lib/training';
-import { formatClock } from '../../lib/timer-engine';
+import { blockStats, isShortReps } from '../../lib/workout-view';
 import { TEMPLATES } from '../timer/timer-views';
 import Icon from '../ui/icon';
-
-const seconds = (ms) => (ms < 60_000 ? `${ms / 1000}s` : formatClock(ms));
 
 /** What the block's header says it is: its title and its format ("Fuerza · EMOM"), or "Bloque A". */
 export function blockKind(block, letter) {
   const format = block.timer ? TEMPLATES[block.timer.type].name : '';
   return [block.title, format].filter(Boolean).join(' · ') || `Bloque ${letter}`;
-}
-
-/**
- * The block's numbers as pills, always in this order: rounds, clock, work and rest. Each one is an
- * icon, a value and a short word, so a tired athlete reads them by their icon.
- */
-export function blockStats({ timer, rounds, ladder, rest }) {
-  const count = timer?.type === 'emom' || timer?.type === 'tabata' ? timer.rounds : rounds;
-  const stats = [];
-  if (count > 1) stats.push({ icon: 'repeat', value: count, label: 'rondas' });
-  if (ladder) stats.push({ icon: 'stairs', value: ladderText(ladder), label: 'reps' });
-  if (timer?.type === 'fortime') stats.push({ icon: 'timer', value: formatClock(timer.cap), label: 'cap' });
-  if (timer?.type === 'amrap') stats.push({ icon: 'timer', value: formatClock(timer.duration), label: 'total' });
-  if (timer?.type === 'emom') stats.push({ icon: 'timer', before: 'cada', value: seconds(timer.interval) });
-  if (timer?.type === 'tabata') {
-    stats.push({ icon: 'bolt', value: seconds(timer.work), label: 'on' });
-    stats.push({ icon: 'coffee', value: seconds(timer.rest), label: 'off' });
-  }
-  if (rest) stats.push({ icon: 'coffee', value: formatClock(rest), label: 'desc.' });
-  return stats;
 }
 
 /** The block's name in its color, then its pills on one row. */
@@ -43,4 +20,16 @@ export function BlockHead({ block, letter, extra = [] }) {
       </span>)}
     </p>}
   </header>;
+}
+
+/**
+ * A line's reps, big in the block's color. Short ones ("12", "5×3") get their own column beside the
+ * movement; longer ones ("21-15-9") sit above it, so the movement keeps its width. Nothing for none.
+ */
+export function Reps({ text, className, place }) {
+  if (!text || isShortReps(text) !== (place === 'column')) return null;
+  // A ladder breaks between words only, never inside "3-2-1".
+  return <span className={`${className} display num`} data-place={place}>
+    {text.split(' ').map((word, index) => <span key={index} className="nowrap">{index > 0 && ' '}{word}</span>)}
+  </span>;
 }

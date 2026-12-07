@@ -11,7 +11,8 @@ import { useTimer } from '../timer/timer-provider';
 import { formatClock } from '../../lib/timer-engine';
 import { TEMPLATES } from '../timer/timer-views';
 import BarSheet from './bar-sheet';
-import { BlockHead } from './block-stats';
+import { BlockHead, Reps } from './block-stats';
+import { hasRepsColumn, isBarbellLine, repsText } from '../../lib/workout-view';
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const SCORE_FIELDS = {
@@ -157,10 +158,13 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
   const done = Boolean(session.completedAt);
 
   async function persist(next, changedItem) {
+    const previous = results;
     setResults(next);
     try {
       await plan.saveLog(session.id, { results: next });
     } catch (err) {
+      // What is on screen is what is saved: a failed save puts the last saved values back.
+      setResults((current) => (current === next ? previous : current));
       await alert({ title: 'No se pudo guardar', message: err.message });
       return;
     }
@@ -233,11 +237,12 @@ function PlanBlock({ block, index, content, results, bestOf, recordsReady, divis
   const logged = results.blocks[block.id] != null || block.items.some((item) => item.log && results.items[item.id]);
   const [logging, setLogging] = useState(logged);
   const open = loggable && logging;
+  const repsColumn = hasRepsColumn(block);
   return <section className="plan-block" style={{ '--b': `var(${blockColor(block)})` }}>
     <BlockHead block={block} letter={letter} />
     {block.notes && <p className="plan-notes">{block.notes}</p>}
-    {block.items.map((item) => <PlanItem key={item.id} item={item} content={content} results={results} bestOf={bestOf} recordsReady={recordsReady} division={division} logging={open}
-      onChange={(patch) => onItemChange(item, patch)} onBar={onBar} onAddRecord={onAddRecord} />)}
+    {block.items.map((item) => <PlanItem key={item.id} item={item} content={content} results={results} bestOf={bestOf} recordsReady={recordsReady} division={division} logging={open} repsColumn={repsColumn}
+      onChange={(patch) => onItemChange(item, patch)} onBar={(request) => onBar({ ...request, color: blockColor(block) })} onAddRecord={onAddRecord} />)}
     {open && block.score !== 'none' && <ScoreField type={block.score} score={results.blocks[block.id]}
       cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onChange={(score) => onScoreChange(block, score)} />}
     {(block.timer || loggable) && <div className="plan-block-foot">
@@ -257,7 +262,7 @@ function StartTimer({ config }) {
 
 // One line: the reps big in the block's color, the movement, and the weight to load. The weight opens
 // the barbell, where the athlete can change it; a logged weight replaces the coach's.
-function PlanItem({ item, content, results, bestOf, recordsReady, division, logging, onChange, onBar, onAddRecord }) {
+function PlanItem({ item, content, results, bestOf, recordsReady, division, logging, repsColumn, onChange, onBar, onAddRecord }) {
   const load = resolveLoad(item, results, bestOf, division);
   // A weight that depends on a PR waits for the records instead of asking for one too early.
   const waiting = load.missing === 'pr' && !recordsReady;
@@ -266,12 +271,13 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
   const { base } = item.load;
   const baseMove = base?.kind === 'pr' ? base.movement || item.movement : null;
   const weight = result.weight ?? load.weight;
-  const reps = item.sets > 1 ? `${item.sets}×${item.reps || ''}` : item.reps;
+  const reps = repsText(item);
   const detail = [item.movement && item.label, prescription && `${prescription}${load.base ? ` (${load.base} lb)` : ''}`].filter(Boolean).join(' · ');
   return <div className="plan-item">
     <div className="plan-item-main">
-      <span className="plan-reps display num">{reps}</span>
+      {repsColumn && <span className="plan-reps-cell"><Reps text={reps} className="plan-reps" place="column" /></span>}
       <div className="plan-item-text">
+        <Reps text={reps} className="plan-reps" place="above" />
         <b>{itemName(item)}</b>
         {detail && <span>{detail}</span>}
         {result.weight != null && load.weight != null && result.weight !== load.weight && <span className="plan-own">Ajustado por ti · coach {load.weight} lb</span>}
@@ -280,7 +286,7 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
       {weight != null && <button type="button" className="plan-weight" aria-label={`${weight} lb: ver la barra o cambiar el peso`}
         onClick={() => onBar({
           title: itemName(item), key: Date.now(), weight, pct: item.load.value, base: load.base, rm: base?.rm,
-          movement: item.load.type === 'percent' && load.base ? baseMove : null, item,
+          movement: item.load.type === 'percent' && load.base ? baseMove : null, plain: !isBarbellLine(item), coach: load.weight, item,
         })}>
         <span className="display num">{weight}<small>lb</small></span><Icon name="barbell" />
       </button>}

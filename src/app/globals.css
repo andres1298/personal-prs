@@ -1084,7 +1084,11 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 .plan-item { padding: 16px 0; }
 .plan-item + .plan-item { box-shadow: inset 0 1px 0 var(--line); }
 .plan-item-main { display: flex; align-items: center; gap: 12px; }
-.plan-reps { flex: none; min-width: 40px; color: var(--b); font-size: 30px; text-align: center; }
+.plan-reps-cell { flex: none; min-width: 40px; text-align: center; }
+.plan-reps { color: var(--b); font-size: 30px; text-transform: none; }
+.nowrap { white-space: nowrap; }
+.plan-reps .nowrap { color: inherit; font-size: inherit; font-weight: inherit; }
+.plan-item-text .plan-reps[data-place="above"] { color: var(--b); font-size: 22px; font-weight: 900; line-height: 1; }
 .plan-item-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .plan-item-text b { font-size: 20px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .plan-item-text span { color: var(--ink2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1102,7 +1106,15 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 /* The Execute calculator inside a sheet over the session: same parts, sized to the sheet. */
 .bar-sheet-body { min-height: 0; padding-bottom: 8px; }
 .bar-sheet-body .barbell { flex: none; height: 150px; }
-.bar-sheet-use { width: 100%; min-height: 58px; }
+/* Always in reach: the sheet scrolls under it. */
+.bar-sheet-use { position: sticky; bottom: 0; z-index: 1; width: 100%; min-height: 58px; background: var(--b); color: var(--block-ink); box-shadow: 0 -14px 0 var(--bg); }
+.weight-sheet-body { display: grid; gap: 16px; padding-bottom: 8px; }
+.weight-sheet-field { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.weight-sheet-field input { width: 5ch; min-width: 0; padding: 8px 0; border: 0; border-bottom: 2px solid var(--b); background: none; color: var(--ink); font: 900 64px/1 var(--display); text-align: center; }
+.weight-sheet-field small { color: var(--ink2); font-size: 18px; font-weight: 800; }
+.weight-sheet-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.weight-sheet-steps button { display: grid; place-items: center; min-height: 56px; border-radius: 12px; background: var(--surface2); color: var(--ink); font-size: 18px; font-weight: 800; }
+.weight-sheet-hint { margin: 0; color: var(--ink2); font-size: 14px; text-align: center; }
 .hero-input { display: flex; align-items: baseline; }
 .hero-input input {
   padding: 0; border: 0; border-bottom: 2px dashed var(--line); background: transparent; outline: none;

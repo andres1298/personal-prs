@@ -1,7 +1,8 @@
 'use client';
 
-import { allItems, itemName, loadText } from '../../lib/training';
-import { BlockHead } from '../plan/block-stats';
+import { allItems, itemName } from '../../lib/training';
+import { blockRows, hasRepsColumn } from '../../lib/workout-view';
+import { BlockHead, blockKind, Reps } from '../plan/block-stats';
 import { blockColor } from '../plan/plan-view';
 import Icon from '../ui/icon';
 import Skeleton from '../ui/skeleton';
@@ -10,6 +11,8 @@ const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR',
 const weekday = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'short' }).replace('.', '');
 const SCORE_NAMES = { time: 'tiempo', rounds: 'rondas + reps', reps: 'reps', calories: 'calorías', distance: 'metros', weight: 'peso' };
 const movementsOf = (block) => [...new Set(block.items.map(itemName))];
+// Blocks a day's preview lists; the rest are counted, so every day keeps a similar height.
+const PREVIEW_BLOCKS = 4;
 
 /**
  * The week view of the coach's calendar: the seven days with a preview of each, and under them the
@@ -27,7 +30,7 @@ export default function CalendarAgenda({ dates, selected, byDate, loaded, now, a
       <header>
         <div>
           <h2 className="display">{longDate(selected)}</h2>
-          {session && <p className="agenda-status">
+          {loaded && session && <p className="agenda-status">
             {session.title && <b>{session.title}</b>}
             {!session.published && <span className="agenda-hidden">Oculta</span>}
             {/* Nobody has had the chance to complete a day that has not arrived. */}
@@ -54,10 +57,11 @@ function DayButton({ date, session, loaded, selected, today, onSelect }) {
     <i className="agenda-mark" data-on={Boolean(session)} />
     {!loaded ? <Skeleton height={32} />
       : <span className="agenda-preview">
-        {blocks.map((block) => {
-          const [first = block.title || 'Bloque', ...rest] = movementsOf(block);
+        {blocks.slice(0, PREVIEW_BLOCKS).map((block, index) => {
+          const [first = blockKind(block, String.fromCharCode(65 + index)), ...rest] = movementsOf(block);
           return <span key={block.id} style={{ '--b': `var(${blockColor(block)})` }}>{first}{rest.length > 0 && ` +${rest.length}`}</span>;
         })}
+        {blocks.length > PREVIEW_BLOCKS && <em>+{blocks.length - PREVIEW_BLOCKS} más</em>}
         {!session && <em>Sin sesión</em>}
         {session && !session.published && <em>Oculta</em>}
       </span>}
@@ -73,51 +77,23 @@ function DaySession({ session }) {
   </>;
 }
 
-/**
- * The block's lines as rows. Consecutive lines that only differ in their load (a set at 50 %, the
- * next at 60 %…) read as one row with every load.
- */
-function blockRows(block, content) {
-  const rows = [];
-  for (const item of block.items) {
-    const name = itemName(item);
-    const volume = item.sets > 1 ? `${item.sets}×${item.reps || ''}` : item.reps || '';
-    const notes = [item.movement && item.label, item.notes].filter(Boolean).join(' · ');
-    const load = loadText(item, content);
-    const last = rows.at(-1);
-    if (last && last.name === name && last.volume === volume && last.notes === notes) last.loads.push(load);
-    else rows.push({ id: item.id, name, volume, notes, loads: [load] });
-  }
-  return rows;
-}
-
-/** "50 % de 1RM", "60 % de 1RM" → "50 / 60 % de 1RM"; loads that do not share a base are listed. */
-function joinLoads(loads) {
-  const written = loads.filter(Boolean);
-  if (new Set(written).size < 2) return written[0] ?? '';
-  const percents = written.map((load) => load.match(/^([\d.]+) %(.*)$/));
-  if (percents.every((match) => match && match[2] === percents[0][2])) return `${percents.map((match) => match[1]).join(' / ')} %${percents[0][2]}`;
-  return written.join(' / ');
-}
-
 function DayBlock({ block, letter, content }) {
   const rows = blockRows(block, content);
+  const repsColumn = hasRepsColumn(block);
   const score = SCORE_NAMES[block.score];
   return <article className="agenda-block" style={{ '--b': `var(${blockColor(block)})` }}>
     <BlockHead block={block} letter={letter} extra={score ? [{ icon: 'pencil', before: 'anotan', value: score }] : []} />
     {block.notes && <p className="agenda-notes">{block.notes}</p>}
-    {rows.length > 0 && <ul>
-      {rows.map((row) => {
-        const load = joinLoads(row.loads);
-        return <li key={row.id}>
-          <span className="agenda-reps display num">{row.volume}</span>
-          <div>
-            <b>{row.name}</b>
-            {row.notes && <p className="agenda-notes">{row.notes}</p>}
-          </div>
-          {load && <span className="agenda-load num">{load}</span>}
-        </li>;
-      })}
+    {rows.length > 0 && <ul data-reps={repsColumn}>
+      {rows.map((row) => <li key={row.id}>
+        {repsColumn && <span className="agenda-reps-cell"><Reps text={row.volume} className="agenda-reps" place="column" /></span>}
+        <div>
+          <Reps text={row.volume} className="agenda-reps" place="above" />
+          <b>{row.name}</b>
+          {row.notes && <p className="agenda-notes">{row.notes}</p>}
+        </div>
+        {row.load && <span className="agenda-load num">{row.load}</span>}
+      </li>)}
     </ul>}
   </article>;
 }
