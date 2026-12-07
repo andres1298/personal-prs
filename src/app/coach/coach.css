@@ -45,6 +45,7 @@
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: calc(100% - 17px) 19px, calc(100% - 12px) 19px; background-size: 5px 5px; background-repeat: no-repeat;
 }
+.view-switch { width: 220px; }
 .month-nav { display: inline-flex; align-items: center; gap: 4px; }
 .icon-button { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--ink); transition: background-color .2s, transform .2s var(--ease); }
 .icon-button:hover { background: var(--surface2); }
@@ -58,6 +59,29 @@
 .clipboard button { margin-left: auto; background: rgba(13, 13, 13, .12); color: var(--block-ink); }
 
 /* ---------- Calendar ---------- */
+/* Week and day views: the programmed content, to read. */
+.agenda { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); align-items: start; gap: 10px; }
+.agenda[data-view="day"] { grid-template-columns: minmax(0, 1fr); max-width: 680px; }
+.agenda-day { min-width: 0; display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
+.agenda-day[data-today="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.agenda-day > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.agenda-day > header h2 { color: var(--ink2); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.agenda-title { display: grid; gap: 2px; }
+.agenda-title h3 { font-size: 18px; font-weight: 800; }
+.agenda-title p { margin: 0; color: var(--ink2); font-size: 12px; font-weight: 800; }
+.agenda-title p[data-draft="true"] { color: var(--ink); text-transform: uppercase; letter-spacing: .06em; }
+.agenda-notes { margin: 0; color: var(--ink2); font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.agenda-empty { margin: 0; color: var(--ink3); font-size: 14px; font-weight: 700; }
+.agenda-block { display: grid; gap: 8px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--bg); box-shadow: inset 4px 0 0 var(--b); }
+.agenda-block h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
+.agenda-block h4 .plan-letter { width: 24px; height: 24px; border-radius: 7px; font-size: 13px; }
+.agenda-block ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.agenda-block li { display: grid; gap: 2px; font-size: 14px; }
+.agenda-block li b { font-weight: 800; }
+.agenda-block li span { font-weight: 600; }
+.agenda-block .plan-rounds { padding-top: 4px; box-shadow: none; }
+.agenda-block .plan-rest { padding: 0; box-shadow: none; }
+
 .calendar { --b: var(--b-blue); display: grid; gap: 8px; }
 .cal-names, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .cal-names span { padding: 0 6px; color: var(--ink2); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
@@ -443,6 +467,7 @@
   .coach-count { position: absolute; top: 4px; right: calc(50% - 26px); margin: 0; }
   .coach-exit { margin: 0; }
   .coach-main { padding: calc(var(--safe-top) + 16px) 16px 110px; }
+  .view-switch { width: 100%; }
   .cal-names { display: none; }
   .cal-week { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 10px; }
   .cal-cell { min-height: 0; flex-direction: row; align-items: stretch; flex-wrap: wrap; }

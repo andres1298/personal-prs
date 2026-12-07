@@ -32,7 +32,7 @@ export default function CoachApp({ userId }) {
 /** The coach's workspace: a sidebar on wide screens (tabs on phones) over calendar, people and activity. */
 function Workspace({ userId }) {
   const alert = useAlert();
-  const [prefs, updatePrefs, ready] = useStoredState(`prs_coach_${userId}`, { section: 'calendar', target: null, seenAt: 0 });
+  const [prefs, updatePrefs, ready] = useStoredState(`prs_coach_${userId}`, { section: 'calendar', view: 'month', target: null, seenAt: 0 });
   const [overview, setOverview] = useState(null);
   const [movements, setMovements] = useState([]);
   const [events, setEvents] = useState([]);
@@ -145,6 +145,7 @@ function Workspace({ userId }) {
       <div className="coach-topbar">{bell('coach-bell')}</div>
       {error && <div className="banner warn" role="alert"><span>{error}</span><button type="button" className="pill-btn" onClick={loadOverview}>Reintentar</button></div>}
       {overview && prefs.section === 'calendar' && <CalendarView overview={overview} movements={movements} target={target} focus={focus}
+        view={prefs.view ?? 'month'} onView={(view) => updatePrefs({ view })}
         onTarget={(next) => updatePrefs({ target: next })} onPeople={() => go('people')} onDirty={setEditorDirty} api={api} />}
       {overview && prefs.section === 'progress' && <ProgressView api={api} onPeople={() => go('people')} />}
       {overview && prefs.section === 'people' && <PeopleView overview={overview} api={api} />}
