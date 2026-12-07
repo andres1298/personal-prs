@@ -61,7 +61,7 @@
 .agenda { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; }
 .agenda[data-view="day"] { grid-template-columns: minmax(0, 1fr); }
 .agenda-day { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
-.agenda[data-view="week"] .agenda-day { height: 372px; }
+.agenda[data-view="week"] .agenda-day { height: 420px; }
 .agenda-day[data-today="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .agenda-day:hover, .agenda-day:focus-within { background: var(--surface2); }
 .agenda-day > h2 { color: var(--ink2); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
@@ -74,10 +74,9 @@
 .agenda[data-view="day"] .agenda-body ul { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
 .agenda-body li { min-width: 0; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-content: start; column-gap: 8px; padding: 7px 8px 7px 12px; border-radius: 10px; background: var(--bg); box-shadow: inset 4px 0 0 var(--b); }
 .agenda-body li .plan-letter { grid-row: span 2; width: 22px; height: 22px; border-radius: 7px; font-size: 12px; }
-.agenda-body li b, .agenda-body li > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agenda-body li b { font-size: 13px; font-weight: 800; }
-.agenda-body li > span:last-child { color: var(--ink2); font-size: 12px; font-weight: 600; }
-.agenda[data-view="day"] .agenda-body li b, .agenda[data-view="day"] .agenda-body li > span:last-child { white-space: normal; }
+.agenda-body li b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; font-weight: 800; line-height: 1.3; }
+.agenda-body li > span:nth-child(3) { overflow: hidden; color: var(--ink2); font-size: 11px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.agenda[data-view="day"] .agenda-body li b { display: block; }
 .agenda-notes { margin: 0; color: var(--ink2); font-size: 13px; line-height: 1.4; }
 .agenda-empty { margin: 0; color: var(--ink3); font-size: 13px; font-weight: 700; }
 .agenda-open { margin-top: auto; display: flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--ink); font-size: 13px; font-weight: 800; }

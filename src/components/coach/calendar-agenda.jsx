@@ -1,7 +1,9 @@
 'use client';
 
 import { allItems, itemName, ladderText } from '../../lib/training';
-import { blockColor, blockTags } from '../plan/plan-view';
+import { buildPlan, formatClock } from '../../lib/timer-engine';
+import { blockColor } from '../plan/plan-view';
+import { TEMPLATES } from '../timer/timer-views';
 import Icon from '../ui/icon';
 import Skeleton from '../ui/skeleton';
 
@@ -50,13 +52,25 @@ function AgendaSession({ session, athleteCount, limit }) {
   </div>;
 }
 
-/** One block in two lines: its name or format, then its movements, each named once. */
+/** "EMOM · 12:00 · 4 rondas": the block's format, how long its clock runs and its rounds. */
+function formatLine({ timer, rounds, ladder }) {
+  const count = timer?.rounds ?? rounds;
+  const total = timer && formatClock(buildPlan(timer).workTotal);
+  return [
+    timer && TEMPLATES[timer.type].name,
+    timer && (timer.type === 'fortime' ? `Límite ${total}` : total),
+    count > 1 && `${count} rondas`,
+    ladder && ladderText(ladder),
+  ].filter(Boolean).join(' · ');
+}
+
+/** One block: first what is done (each movement named once), then how it is done. */
 function AgendaBlock({ block, letter }) {
-  const format = [...blockTags(block), block.rounds > 1 && `${block.rounds} rondas`, block.ladder && ladderText(block.ladder)].filter(Boolean).join(' · ');
   const movements = [...new Set(block.items.map(itemName))].join(', ');
+  const format = formatLine(block);
   return <li style={{ '--b': `var(${blockColor(block)})` }}>
     <span className="plan-letter display" aria-hidden="true">{letter}</span>
-    <b>{block.title || format || `Bloque ${letter}`}</b>
-    <span>{[block.title && format, movements || block.notes].filter(Boolean).join(' · ')}</span>
+    <b>{movements || block.title || block.notes || `Bloque ${letter}`}</b>
+    {format && <span>{format}</span>}
   </li>;
 }
