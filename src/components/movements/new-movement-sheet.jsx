@@ -117,7 +117,7 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
         options={tabs.map((key) => ({ value: key, label: key }))} />
       <p className="list-footer form-group">{TAB_HINTS[tab]}</p>
 
-      {programming && <EquipmentPicker equipment={equipment} count={count} unit={unit} onEquipment={setEquipment} onCount={setCount} onUnit={setUnit} />}
+      {programming && <EquipmentPicker equipment={equipment} lift={tab === 'Lift'} count={count} unit={unit} onEquipment={setEquipment} onCount={setCount} onUnit={setUnit} />}
 
       <h3 className="list-header">Categoría</h3>
       <div className="chips wrap" role="group" aria-label="Categoría">
@@ -144,12 +144,13 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
 }
 
 /** What the movement is done with, and what its lines start with: 1 or 2 units, or a target unit. */
-function EquipmentPicker({ equipment, count, unit, onEquipment, onCount, onUnit }) {
+function EquipmentPicker({ equipment, lift, count, unit, onEquipment, onCount, onUnit }) {
   const chosen = EQUIPMENT[equipment];
   return <>
     <h3 className="list-header">Implemento</h3>
     <div className="eq-grid form-group" role="radiogroup" aria-label="Implemento">
-      {EQUIPMENT_KEYS.map((key) => <button type="button" key={key} role="radio" aria-checked={key === equipment} onClick={() => onEquipment(key)}>
+      {/* A lift is always loaded, so it cannot be without equipment. */}
+      {EQUIPMENT_KEYS.filter((key) => !(lift && key === 'none')).map((key) => <button type="button" key={key} role="radio" aria-checked={key === equipment} onClick={() => onEquipment(key)}>
         <Icon name={EQUIPMENT[key].icon} weight={1.8} />{EQUIPMENT[key].label}
       </button>)}
     </div>

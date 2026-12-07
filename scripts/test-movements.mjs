@@ -123,10 +123,15 @@ test('own movements declare their equipment; lifts default to the barbell and WO
     { name: 'Bad', category: 'WOD', equipment: 'sled' }, { name: 'Bad', category: 'WOD', equipment: 'BARBELL' },
     { name: 'Bad', category: 'WOD', equipment: 'dumbbell', defaultCount: 3 }, { name: 'Bad', category: 'WOD', equipment: 'vest', defaultCount: 1 },
     { name: 'Bad', category: 'WOD', equipment: 'row', defaultTarget: 'km' }, { name: 'Bad', category: 'WOD', equipment: 'kettlebell', defaultTarget: 'cal' },
-    { name: 'Bad', category: 'WOD', measurementType: 'WEIGHT' },
+    { name: 'Bad', category: 'WOD', measurementType: 'WEIGHT' }, { name: 'Bad', category: 'LIFT', equipment: 'none' },
   ]) await assert.rejects(api.createMovement(ownerId, input), api.MovementInputError);
-  // Shared rows read before the migration have no equipment.
-  assert.equal((await api.listMovements(ownerId)).find((movement) => movement.name === 'Back Squat').equipment, 'none');
+  assert.equal((await api.createMovement(ownerId, { name: 'DB Bench', category: 'LIFT', equipment: 'dumbbell' })).equipment, 'dumbbell');
+  // A lift stored without equipment (before the migration, or by an older deployment) is on a barbell.
+  const listed = await api.listMovements(ownerId);
+  assert.equal(listed.find((movement) => movement.name === 'Back Squat').equipment, 'barbell');
+  db.movements.push({ ...shared('old-lift', 'Old Lift'), ownerId, equipment: 'NONE' });
+  assert.equal((await api.listMovements(ownerId)).find((movement) => movement.name === 'Old Lift').equipment, 'barbell');
+  assert.equal((await api.listMovements(ownerId)).find((movement) => movement.name === 'Fran').equipment, 'none');
 });
 
 test('rejects invalid, duplicate and excess movements', async () => {

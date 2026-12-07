@@ -41,7 +41,10 @@ function movementDto(movement, profileId) {
     category: movement.category,
     groupName: movement.groupName,
     measurementType: movement.measurementType,
-    equipment: movement.equipment ? movement.equipment.toLowerCase() : 'none',
+    // A lift is always loaded: one stored without equipment (created before it existed, or by an older
+    // deployment while the column took its default) is on a barbell.
+    equipment: movement.category === 'LIFT' && (!movement.equipment || movement.equipment === 'NONE') ? 'barbell'
+      : movement.equipment ? movement.equipment.toLowerCase() : 'none',
     defaultCount: movement.defaultCount ?? null,
     defaultTarget: TARGET_KEYS[movement.defaultTarget] ?? null,
     custom: movement.ownerId === profileId,
@@ -78,12 +81,14 @@ function validatedKind(input) {
   return { category, measurementType: CATEGORY_TYPES[category] };
 }
 
-// What the movement is done with. Without one, a lift is on a barbell and anything else has none.
+// What the movement is done with. Without one, a lift is on a barbell and anything else has none;
+// a lift always has some.
 // Dumbbells and kettlebells start with one or two units (one by default) and machines with a target
 // unit (calories by default); other equipment keeps neither.
 function validatedEquipment(input, category) {
   const equipment = input.equipment ?? (category === 'LIFT' ? 'barbell' : 'none');
   if (!EQUIPMENT.includes(equipment)) throw new MovementInputError('Unknown equipment.');
+  if (category === 'LIFT' && equipment === 'none') throw new MovementInputError('A lift is loaded: pick its equipment.');
   const count = input.defaultCount ?? null;
   const target = input.defaultTarget ?? null;
   if (count !== null && (!COUNTED.includes(equipment) || (count !== 1 && count !== 2))) {

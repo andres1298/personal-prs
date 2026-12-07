@@ -77,7 +77,9 @@ const BASE_GEAR = {
 /** { equipment, defaultCount, defaultTarget } from a preset: lifts are on a barbell, other sections carry nothing. */
 function gearOf(name, tab, row = null) {
   const [baseEquipment, preset] = BASE_GEAR[name] ?? [];
-  const equipment = EQUIPMENT[row?.equipment] ? row.equipment : baseEquipment ?? (tab === 'Lift' ? 'barbell' : 'none');
+  const stored = EQUIPMENT[row?.equipment] ? row.equipment : null;
+  // A lift is always loaded: without equipment it is on a barbell.
+  const equipment = tab === 'Lift' && (!stored || stored === 'none') ? 'barbell' : stored ?? baseEquipment ?? (tab === 'Lift' ? 'barbell' : 'none');
   const kind = EQUIPMENT[equipment].kind;
   const count = row ? row.defaultCount : preset;
   const target = row ? row.defaultTarget : preset;

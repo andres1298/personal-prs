@@ -183,10 +183,12 @@ test('the barbell is read from the equipment, including the member\'s own moveme
     { name: 'Sandbag Carry', category: 'WOD', groupName: 'Mis movimientos', measurementType: 'NONE', custom: true, hidden: false, equipment: 'none' },
     // A copy kept on the device from before equipment existed: a lift is on a barbell.
     { name: 'Front Squat', category: 'LIFT', groupName: 'Squats', measurementType: 'WEIGHT', custom: false, hidden: false },
+    { name: 'Box Squat', category: 'LIFT', groupName: 'Squats', measurementType: 'WEIGHT', custom: true, hidden: false, equipment: 'none' },
     { name: 'KB Swings', category: 'WOD', groupName: 'Kettlebells', measurementType: 'NONE', custom: false, hidden: false, equipment: 'kettlebell', defaultCount: 1 },
   ]));
   assert.equal(isBarbellLine({ movement: 'Zercher Squat' }), true);
   assert.equal(isBarbellLine({ movement: 'Front Squat' }), true);
+  assert.equal(isBarbellLine({ movement: 'Box Squat' }), true, 'a lift without equipment is on a barbell');
   assert.equal(isBarbellLine({ movement: 'DB Bench' }), false, 'a lift done with dumbbells keeps the plain weight');
   assert.equal(moveInfo('DB Bench').defaultCount, 2);
   assert.equal(isBarbellLine({ movement: 'KB Swings' }), false);
