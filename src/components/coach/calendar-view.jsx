@@ -17,7 +17,7 @@ const monthLabel = (month) => new Date(`${month}-15T12:00`).toLocaleDateString('
 const shortDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { day: 'numeric', month: 'short' });
 
 const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
-const VIEWS = [{ value: 'month', label: 'Mes' }, { value: 'week', label: 'Semana' }, { value: 'day', label: 'Día' }];
+const VIEWS = [{ value: 'week', label: 'Semana' }, { value: 'day', label: 'Día' }, { value: 'month', label: 'Mes' }];
 const NAV_LABELS = { month: ['Mes anterior', 'Mes siguiente'], week: ['Semana anterior', 'Semana siguiente'], day: ['Día anterior', 'Día siguiente'] };
 
 // What a day's card lists: block titles, or the lines of an untitled block.
@@ -161,9 +161,6 @@ export default function CalendarView({ overview, movements, target, view, focus,
             </optgroup>}
           </select>
         </label>
-        <button type="button" className="pill-btn program-today" onClick={() => { setAnchor(now); setEditing({ date: now }); }}>
-          <Icon name="pencil" />{byDate.has(now) && (view !== 'month' || month === now.slice(0, 7)) ? 'Editar hoy' : 'Programar hoy'}
-        </button>
         <span className="month-nav">
           <button type="button" className="icon-button" aria-label={NAV_LABELS[view][0]} onClick={() => step(-1)}><Icon name="chevronLeft" weight={2.6} /></button>
           <button type="button" className="nav-text" disabled={onToday} onClick={() => setAnchor(now)}>Hoy</button>
@@ -172,7 +169,7 @@ export default function CalendarView({ overview, movements, target, view, focus,
       </div>
     </header>
     {error && <div className="banner warn" role="alert"><span>{error}</span><button type="button" className="pill-btn" onClick={load}>Reintentar</button></div>}
-    <p className="coach-lead">Programas para <b>{targetName}</b>. {view === 'month' ? 'Elige un día del calendario para escribir su sesión.' : 'Esta vista es para leer; abre un día para editarlo.'}</p>
+    <p className="coach-lead">Programas para <b>{targetName}</b>. Toca un día para {view === 'month' ? 'escribir o editar su sesión' : 'editarlo'}.</p>
     {view === 'month' && clipboard && <p className="clipboard" role="status">
       <Icon name="check" weight={3} />
       {clipboard.kind === 'day' ? `Día ${shortDate(clipboard.date)} copiado: elige «Pegar» en otro día.` : `Semana del ${shortDate(clipboard.monday)} copiada: elige «Pegar semana» en otra.`}
