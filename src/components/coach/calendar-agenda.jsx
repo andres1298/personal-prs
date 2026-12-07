@@ -1,8 +1,8 @@
 'use client';
 
 import { allItems, itemName } from '../../lib/training';
-import { blockRows, hasRepsColumn } from '../../lib/workout-view';
-import { BlockHead, blockKind, Reps } from '../plan/block-stats';
+import { blockRows, equipmentIcon, hasRepsColumn, lineEquipment } from '../../lib/workout-view';
+import { BlockHead, blockKind, useRepsColumn, Volume, Words } from '../plan/block-stats';
 import { blockColor } from '../plan/plan-view';
 import Icon from '../ui/icon';
 import Skeleton from '../ui/skeleton';
@@ -77,23 +77,43 @@ function DaySession({ session }) {
   </>;
 }
 
+// The coach always reads both divisions: the women's value is second and muted.
 function DayBlock({ block, letter, content }) {
   const rows = blockRows(block, content);
   const repsColumn = hasRepsColumn(block);
   const score = SCORE_NAMES[block.score];
+  const scope = useRepsColumn([block]);
   return <article className="agenda-block" style={{ '--b': `var(${blockColor(block)})` }}>
     <BlockHead block={block} letter={letter} extra={score ? [{ icon: 'pencil', before: 'anotan', value: score }] : []} />
     {block.notes && <p className="agenda-notes">{block.notes}</p>}
-    {rows.length > 0 && <ul data-reps={repsColumn}>
-      {rows.map((row) => <li key={row.id}>
-        {repsColumn && <span className="agenda-reps-cell"><Reps text={row.volume} className="agenda-reps" place="column" /></span>}
-        <div>
-          <Reps text={row.volume} className="agenda-reps" place="above" />
-          <b>{row.name}</b>
-          {row.notes && <p className="agenda-notes">{row.notes}</p>}
-        </div>
-        {row.load && <span className="agenda-load num">{row.load}</span>}
-      </li>)}
+    {rows.length > 0 && <ul ref={scope} data-reps={repsColumn}>
+      {rows.map((row) => {
+        const equipment = row.item.parts ? null : lineEquipment(row.item);
+        return <li key={row.id}>
+          {repsColumn && <span className="agenda-reps-cell"><Volume volume={row.cell} className="agenda-reps" place="column" /></span>}
+          <div>
+            <Volume volume={row.cell} className="agenda-reps" place="above" />
+            <b>{equipment?.kind === 'machine'
+              ? <span className="name-eq"><span><Words text={row.name} /></span><Icon name={equipment.icon} weight={1.9} /></span>
+              : <Words text={row.name} />}</b>
+            {row.notes && <p className="agenda-notes">{row.notes}</p>}
+            {(row.item.log || row.item.load.type === 'max') && equipment?.kind !== 'machine' && <p className="agenda-notes log-note"><Icon name="pencil" weight={2.4} />anotan peso</p>}
+          </div>
+          {row.load && <span className="agenda-load num"><CoachLoad row={row} equipment={equipment} /></span>}
+        </li>;
+      })}
     </ul>}
   </article>;
+}
+
+/** The load as the coach wrote it. Dumbbells, kettlebells and a vest stack their glyph over "2 × 50 / 35 lb". */
+function CoachLoad({ row, equipment }) {
+  const { item } = row;
+  if (item.load.type !== 'weight' || row.load.includes('%')) return row.load;
+  const weights = <>{item.load.value}{item.load.women && <span className="w2"> / {item.load.women}</span>} lb</>;
+  if (equipment?.kind !== 'unit' && equipment?.kind !== 'vest') return weights;
+  return <span className="load-stack">
+    <Icon name={equipmentIcon(item)} weight={1.9} />
+    <span>{equipment.kind === 'unit' && <span className="x">{item.count ?? 1} × </span>}{weights}</span>
+  </span>;
 }

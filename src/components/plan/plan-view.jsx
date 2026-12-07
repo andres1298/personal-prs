@@ -11,8 +11,9 @@ import { useTimer } from '../timer/timer-provider';
 import { formatClock } from '../../lib/timer-engine';
 import { TEMPLATES } from '../timer/timer-views';
 import BarSheet from './bar-sheet';
-import { BlockHead, Reps } from './block-stats';
-import { hasRepsColumn, isBarbellLine, repsText } from '../../lib/workout-view';
+import { BlockHead, useRepsColumn, Volume, Words } from './block-stats';
+import { canLogLoad, divisionWeight, equipmentIcon, hasRepsColumn, isBarbellLine, lineEquipment, lineVolume } from '../../lib/workout-view';
+import { DIVISIONS } from '../../lib/training';
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const SCORE_FIELDS = {
@@ -237,8 +238,9 @@ function PlanBlock({ block, index, content, results, bestOf, recordsReady, divis
   const logged = results.blocks[block.id] != null || block.items.some((item) => item.log && results.items[item.id]);
   const [logging, setLogging] = useState(logged);
   const open = loggable && logging;
-  const repsColumn = hasRepsColumn(block);
-  return <section className="plan-block" style={{ '--b': `var(${blockColor(block)})` }}>
+  const repsColumn = hasRepsColumn(block, division);
+  const scope = useRepsColumn([block, division]);
+  return <section ref={scope} className="plan-block" style={{ '--b': `var(${blockColor(block)})` }}>
     <BlockHead block={block} letter={letter} />
     {block.notes && <p className="plan-notes">{block.notes}</p>}
     {block.items.map((item) => <PlanItem key={item.id} item={item} content={content} results={results} bestOf={bestOf} recordsReady={recordsReady} division={division} logging={open} repsColumn={repsColumn}
@@ -260,36 +262,49 @@ function StartTimer({ config }) {
   return <button type="button" className="plan-action go" onClick={() => timer?.begin(config)}><Icon name="play" fill />Timer</button>;
 }
 
-// One line: the reps big in the block's color, the movement, and the weight to load. The weight opens
-// the barbell, where the athlete can change it; a logged weight replaces the coach's.
+// One line: the reps big in the block's color, the movement, and the load. A barbell's weight opens
+// the barbell, where the athlete can change it; a logged weight replaces the coach's. Dumbbells,
+// kettlebells and a vest show the coach's weight in a tile, which opens the standard weights only
+// when the coach asks to log the line. A machine's target is its reps.
 function PlanItem({ item, content, results, bestOf, recordsReady, division, logging, repsColumn, onChange, onBar, onAddRecord }) {
   const load = resolveLoad(item, results, bestOf, division);
   // A weight that depends on a PR waits for the records instead of asking for one too early.
   const waiting = load.missing === 'pr' && !recordsReady;
-  const prescription = loadText(item, content);
+  const equipment = item.parts ? null : lineEquipment(item);
+  const kind = equipment?.kind ?? null;
+  const tile = kind === 'unit' || kind === 'vest';
+  const prescription = tile ? '' : loadText(item, content);
   const result = results.items[item.id] ?? {};
   const { base } = item.load;
   const baseMove = base?.kind === 'pr' ? base.movement || item.movement : null;
   const weight = result.weight ?? load.weight;
-  const reps = repsText(item);
+  const volume = lineVolume(item, DIVISIONS.includes(division) ? division : null);
+  const picksWeight = canLogLoad(item);
   const detail = [item.movement && item.label, prescription && `${prescription}${load.base ? ` (${load.base} lb)` : ''}`].filter(Boolean).join(' · ');
   return <div className="plan-item">
     <div className="plan-item-main">
-      {repsColumn && <span className="plan-reps-cell"><Reps text={reps} className="plan-reps" place="column" /></span>}
+      {repsColumn && <span className="plan-reps-cell"><Volume volume={volume} className="plan-reps" place="column" /></span>}
       <div className="plan-item-text">
-        <Reps text={reps} className="plan-reps" place="above" />
-        <b>{itemName(item)}</b>
+        <Volume volume={volume} className="plan-reps" place="above" />
+        <b>{kind === 'machine'
+          ? <span className="name-eq"><span><Words text={itemName(item)} /></span><Icon name={equipment.icon} weight={1.9} /></span>
+          : <Words text={itemName(item)} />}</b>
         {detail && <span>{detail}</span>}
         {result.weight != null && load.weight != null && result.weight !== load.weight && <span className="plan-own">Ajustado por ti · coach {load.weight} lb</span>}
-        {item.notes && <span>{item.notes}</span>}
+        {item.notes && <span className="plan-item-note">{item.notes}</span>}
       </div>
-      {weight != null && <button type="button" className="plan-weight" aria-label={`${weight} lb: ver la barra o cambiar el peso`}
-        onClick={() => onBar({
-          title: itemName(item), key: Date.now(), weight, pct: item.load.value, base: load.base, rm: base?.rm,
-          movement: item.load.type === 'percent' && load.base ? baseMove : null, plain: !isBarbellLine(item), coach: load.weight, item,
-        })}>
-        <span className="display num">{weight}<small>lb</small></span><Icon name="barbell" />
-      </button>}
+      {tile ? <LoadTile item={item} equipment={equipment} weight={weight} division={division} tappable={picksWeight}
+        onPick={() => onBar({
+          kind: 'unit', title: itemName(item), key: Date.now(), equipment: equipment.key, count: item.count ?? 1, item,
+          weight: result.weight ?? load.weight, coach: load.weight != null ? [load.weight] : [item.load.value, item.load.women].filter((value) => value > 0),
+        })} />
+        : weight != null && <button type="button" className="plan-weight" aria-label={`${weight} lb: ver la barra o cambiar el peso`}
+          onClick={() => onBar({
+            title: itemName(item), key: Date.now(), weight, pct: item.load.value, base: load.base, rm: base?.rm,
+            movement: item.load.type === 'percent' && load.base ? baseMove : null, plain: !isBarbellLine(item), coach: load.weight, item,
+          })}>
+          <span className="display num">{weight}<small>lb</small></span><Icon name="barbell" />
+        </button>}
       {waiting && <Loading as="span" className="plan-weight-skeleton" label="Cargando tu peso"><WeightSkeleton /></Loading>}
     </div>
     {load.missing === 'pr' && !waiting && <button type="button" className="plan-missing" onClick={() => onAddRecord(baseMove, base.rm)}>
@@ -297,10 +312,30 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
     </button>}
     {load.missing === 'item' && <p className="plan-missing">Registra primero el peso de la línea base para ver tu carga.</p>}
     {item.log && logging && <div className="plan-log">
-      <LogField label="Peso" unit="lb" inputMode="decimal" value={result.weight} parse={(text) => parseValue(text, 'weight')} onChange={(weight) => onChange({ weight })} />
+      {/* Dumbbells and kettlebells take their weight from the tile's standard weights. */}
+      {!picksWeight && <LogField label="Peso" unit="lb" inputMode="decimal" value={result.weight} parse={(text) => parseValue(text, 'weight')} onChange={(weight) => onChange({ weight })} />}
       <LogField label="Reps" unit="reps" inputMode="numeric" value={result.reps} parse={(text) => parseValue(text, 'reps')} onChange={(reps) => onChange({ reps })} />
     </div>}
   </div>;
+}
+
+/**
+ * The coach's dumbbells, kettlebells or vest: the equipment on top and "2×50 lb" under it. Without
+ * a division the athlete sees both weights. It is a button only when the athlete picks the weight.
+ */
+function LoadTile({ item, equipment, weight, division, tappable, onPick }) {
+  const count = equipment.kind === 'unit' ? item.count ?? 1 : null;
+  const both = weight == null && item.load.type === 'weight' && item.load.women && !DIVISIONS.includes(division);
+  const shown = weight ?? (item.load.type === 'weight' ? divisionWeight(item.load, division) : null);
+  const value = both ? <>{item.load.value}<span className="w2">/{item.load.women}</span></> : shown;
+  const inner = <>
+    <Icon name={equipmentIcon(item)} weight={1.9} />
+    <span className="v display num">{count && <span className="x">{count}×</span>}{value ?? '—'}{value != null && <small>lb</small>}</span>
+  </>;
+  const words = both ? `${item.load.value} o ${item.load.women} lb` : shown != null ? `${shown} lb` : 'sin peso';
+  const label = count ? `${count} ${count === 1 ? equipment.one : equipment.many} de ${words}` : `Chaleco de ${words}`;
+  if (tappable) return <button type="button" className="plan-load" data-tap="true" aria-label={`${label}: elegir el peso que usaste`} onClick={onPick}>{inner}</button>;
+  return <span className="plan-load" role="img" aria-label={label}>{inner}</span>;
 }
 
 // Saves on blur, so typing never triggers a request per key. An empty field clears the value.
