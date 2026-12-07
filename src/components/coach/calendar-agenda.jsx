@@ -5,6 +5,8 @@ import { blockColor, blockTags, restText } from '../plan/plan-view';
 import Icon from '../ui/icon';
 import Skeleton from '../ui/skeleton';
 
+const SCORE_NAMES = { time: 'tiempo', rounds: 'rondas + reps', reps: 'repeticiones', calories: 'calorías', distance: 'metros', weight: 'peso' };
+
 const longDate = (date) => new Date(`${date}T12:00`).toLocaleDateString('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 /**
@@ -68,6 +70,7 @@ function AgendaBlock({ block, letter, content }) {
         </li>;
       })}
     </ul>}
+    {SCORE_NAMES[block.score] && <p className="agenda-notes">Resultado: {SCORE_NAMES[block.score]}</p>}
     {block.rest && <p className="plan-rest"><Icon name="pause" weight={2.4} />{restText(block)}</p>}
   </div>;
 }
