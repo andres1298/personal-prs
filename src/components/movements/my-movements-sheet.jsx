@@ -9,8 +9,8 @@ import { List, Row } from '../ui/list';
 import { Switch, SymbolTile } from '../ui/controls';
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-const SECTIONS = { LIFT: 'Lift', CARDIO: 'Cardio', BENCHMARK: 'Benchmarks', GYMNASTICS: 'Gymnastics' };
-const UNITS = { WEIGHT: 'Peso', TIME: 'Tiempo', REPS: 'Repeticiones' };
+const SECTIONS = { LIFT: 'Lift', CARDIO: 'Cardio', BENCHMARK: 'Benchmarks', GYMNASTICS: 'Gymnastics', WOD: 'WOD' };
+const UNITS = { WEIGHT: 'Peso', TIME: 'Tiempo', REPS: 'Repeticiones', NONE: 'Sin récord' };
 const ownGroup = (movement) => (movement.groupName === 'Custom' ? CUSTOM_GROUP.name : movement.groupName);
 
 export default function MyMovementsSheet({ open, onClose, movements, onNew, onHide, onDelete }) {

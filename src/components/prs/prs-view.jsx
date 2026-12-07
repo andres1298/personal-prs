@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CATALOG_TABS, bestRecord, firstRm, getCatalog } from '../../lib/catalog';
+import { RECORD_TABS, bestRecord, firstRm, recordCatalog } from '../../lib/catalog';
 import Icon from '../ui/icon';
 import { List, Row } from '../ui/list';
 import { LargeTitle } from '../ui/nav-bar';
@@ -16,7 +16,7 @@ const GROUP_SKELETONS = [3, 6];
 export default function PrsView({ records, loading = false, banner, busy, onQuick, onOpen }) {
   const [tab, setTab] = useState('Lift');
   const [group, setGroup] = useState(null);
-  const { type, groups } = getCatalog()[tab];
+  const { type, groups } = recordCatalog()[tab];
   const visible = group ? groups.filter((g) => g.name === group) : groups;
 
   const label = (move) => {
@@ -35,7 +35,7 @@ export default function PrsView({ records, loading = false, banner, busy, onQuic
       </button>} />
     {banner}
     <SegmentedControl label="Categoría" value={tab} onChange={(next) => { setTab(next); setGroup(null); }}
-      options={CATALOG_TABS.map((key) => ({ value: key, label: key }))} />
+      options={RECORD_TABS.map((key) => ({ value: key, label: key }))} />
     {loading ? <Loading label="Cargando tus PRs">
       <div className="chips" data-tour="prs-groups">
         {Array.from({ length: CHIP_SKELETONS }, (_, index) => <Skeleton key={index} className="skeleton-chip" />)}

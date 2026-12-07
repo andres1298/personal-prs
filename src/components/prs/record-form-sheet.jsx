@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { RMS, getCatalog, moveInfo, parseValue, today } from '../../lib/catalog';
+import { RMS, getCatalog, moveInfo, parseValue, recordCatalog, today } from '../../lib/catalog';
 import { useAlert } from '../ui/alert';
 import Sheet from '../ui/sheet';
 import { SegmentedControl } from '../ui/controls';
@@ -44,7 +44,7 @@ function RecordForm({ initial, onSave, formId, onSavingChange }) {
       <label className="field">
         <span>Movimiento</span>
         <select value={move} onChange={(event) => { setMove(event.target.value); setInvalid(false); }}>
-          {Object.entries(getCatalog()).map(([tab, category]) => category.groups.map((group) =>
+          {Object.entries(recordCatalog()).map(([tab, category]) => category.groups.map((group) =>
             <optgroup key={`${tab}-${group.name}`} label={`${tab} · ${group.name}`}>
               {group.moves.map((m) => <option key={m}>{m}</option>)}
             </optgroup>))}

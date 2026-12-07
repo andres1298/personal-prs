@@ -2,12 +2,14 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { moveInfo } from '../../lib/catalog';
-import { BASE_RMS, complexLabel, itemName, LIMITS } from '../../lib/training';
+import { EQUIPMENT, moveInfo, TARGET_UNIT_KEYS, TARGET_UNITS } from '../../lib/catalog';
+import { BASE_RMS, complexLabel, itemName, LIMITS, TARGET_LIMITS, targetValueText } from '../../lib/training';
+import { equipmentIcon, lineEquipment } from '../../lib/workout-view';
 import { Switch } from '../ui/controls';
 import Icon from '../ui/icon';
 
 const NO_LOAD = { type: 'none', value: null, base: null };
+const NO_TARGET = { unit: 'cal', value: null, women: null };
 const PERCENT_STEPS = [50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const numberOrNull = (text) => (text.trim() === '' || !Number.isFinite(Number(text.replace(',', '.'))) ? null : Number(text.replace(',', '.')));
 
@@ -28,7 +30,7 @@ export const findMovement = (text, names) => { const key = moveKey(text); return
  * links the athlete's records, and anything else is kept as free text. Lines and the parts of a
  * complex use the same field.
  */
-function MoveCombo({ id, value, names, label = 'Movimiento', autoFocus, onPick, onEnter }) {
+function MoveCombo({ id, value, names, label = 'Movimiento', autoFocus, icon = null, onPick, onEnter }) {
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(0);
@@ -63,7 +65,8 @@ function MoveCombo({ id, value, names, label = 'Movimiento', autoFocus, onPick, 
   }
 
   const listId = `moves-${id}`;
-  return <div className="line-move">
+  return <div className="line-move" data-icon={Boolean(icon)}>
+    {icon && <Icon name={icon} className="line-move-eq" weight={1.9} />}
     <input ref={input} value={text} maxLength={LIMITS.label} placeholder={label} aria-label={label} autoComplete="off"
       role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={open ? `${listId}-${active}` : undefined}
       onChange={(event) => type(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={onKeyDown} />
@@ -121,6 +124,100 @@ function LoadInput({ item, onLoad, onMore }) {
   </div>;
 }
 
+/** Men's and women's fixed weight in lb, or nothing: dumbbells, kettlebells and a vest never take a percentage. */
+function WeightPair({ load, onLoad, unitLabel = 'lb', what = 'Peso' }) {
+  const fixed = load.type === 'weight';
+  const setWeight = (value, women) => onLoad(value == null && women == null ? NO_LOAD : { type: 'weight', value, women, base: null });
+  return <>
+    <input inputMode="decimal" value={fixed ? load.value ?? '' : ''} placeholder="Chicos" aria-label={`${what} de chicos en libras (o de todos, si chicas queda vacío)`}
+      onChange={(event) => setWeight(numberOrNull(event.target.value), fixed ? load.women ?? null : null)} />
+    <span aria-hidden="true">/</span>
+    <input inputMode="decimal" value={fixed ? load.women ?? '' : ''} placeholder="Chicas" aria-label={`${what} de chicas en libras (vacío: el mismo de chicos)`}
+      onChange={(event) => setWeight(fixed ? load.value : null, numberOrNull(event.target.value))} />
+    <span className="line-unit" aria-hidden="true">{unitLabel}</span>
+  </>;
+}
+
+/** Dumbbells or kettlebells: 1× or 2× (always shown), then the weight of each unit for men / women. */
+function UnitLoadInput({ item, equipment, onChange }) {
+  return <div className="line-load" data-kind="unit">
+    <span className="count-seg" role="radiogroup" aria-label={`Cantidad de ${equipment.many}`}>
+      {[1, 2].map((count) => <button type="button" key={count} role="radio" aria-checked={(item.count ?? 1) === count}
+        aria-label={`${count} ${count === 1 ? equipment.one : equipment.many}`} onClick={() => onChange({ count })}>{count}×</button>)}
+    </span>
+    <WeightPair load={item.load} onLoad={(load) => onChange({ load })} what={`Peso de cada ${equipment.one}`} />
+  </div>;
+}
+
+/** "2:00" or a number of minutes ("2") as seconds; null while it is not a time yet. */
+function parseTargetTime(text) {
+  const clean = text.trim();
+  const match = clean.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+  if (!match || (match[2] != null && Number(match[2]) > 59)) return null;
+  return Number(match[1]) * 60 + Number(match[2] ?? 0);
+}
+
+/** One target value: digits for calories and meters, m:ss for a time. Kept as typed while focused. */
+function TargetField({ value, unit, placeholder, label, onChange }) {
+  const format = (current) => (current == null ? '' : targetValueText(current, unit));
+  const [text, setText] = useState(format(value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => { if (!focused) setText(value == null ? '' : targetValueText(value, unit)); }, [value, unit, focused]);
+  const time = unit === 'time';
+  function type(next) {
+    const clean = time ? next.replace(/[^\d:]/g, '').slice(0, 5) : next.replace(/\D/g, '').slice(0, 5);
+    setText(clean);
+    onChange(clean === '' ? null : time ? parseTargetTime(clean) : Number(clean));
+  }
+  return <input inputMode={time ? 'text' : 'numeric'} value={text} placeholder={placeholder} aria-label={label}
+    onChange={(event) => type(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
+}
+
+/** A machine's target for men / women and its unit, which cycles cal → m → tiempo. It is the line's reps. */
+function TargetInput({ item, onChange }) {
+  const target = item.target ?? NO_TARGET;
+  const set = (patch) => onChange({ target: { ...target, ...patch } });
+  const next = TARGET_UNIT_KEYS[(TARGET_UNIT_KEYS.indexOf(target.unit) + 1) % TARGET_UNIT_KEYS.length];
+  const time = target.unit === 'time';
+  const long = TARGET_UNITS[target.unit].long.toLowerCase();
+  return <div className="line-load" data-kind="machine">
+    <span className="meta-tag" aria-hidden="true">Meta</span>
+    <TargetField value={target.value} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicos'} label={`Meta de chicos en ${long} (o de todos, si chicas queda vacío)`} onChange={(value) => set({ value })} />
+    <span aria-hidden="true">/</span>
+    <TargetField value={target.women} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicas'} label={`Meta de chicas en ${long} (vacío: la misma de chicos)`} onChange={(women) => set({ women })} />
+    <button type="button" className="line-unit cycle" title="Cambiar la unidad: cal, m o tiempo" aria-label={`Meta en ${long}. Cambiar a ${TARGET_UNITS[next].long.toLowerCase()}`}
+      onClick={() => set({ unit: next, value: null, women: null })}>{TARGET_UNITS[target.unit].label || 'm:ss'}</button>
+  </div>;
+}
+
+/** What a newly picked movement brings to its line: its dumbbells or its machine target, and no load it cannot take. */
+function movementPatch(item, movement, timed) {
+  const info = movement ? moveInfo(movement) : null;
+  const kind = info ? EQUIPMENT[info.equipment]?.kind ?? null : null;
+  const changed = movement !== item.movement;
+  const patch = { count: undefined, target: undefined };
+  const loadless = item.load.type === 'percent' || item.load.type === 'max';
+  if (kind === 'unit') {
+    patch.count = changed || item.count == null ? info.defaultCount : item.count;
+    if (loadless) patch.load = NO_LOAD;
+  } else if (kind === 'vest') {
+    if (loadless) patch.load = NO_LOAD;
+  } else if (kind === 'machine') {
+    const unit = info.defaultTarget ?? 'cal';
+    const [min, max] = TARGET_LIMITS[unit];
+    // Reps typed before the machine ("1000", then Row) become its target.
+    const typed = /^\d+$/.test(item.reps.trim()) && unit !== 'time' ? Number(item.reps) : null;
+    patch.target = !changed && item.target ? item.target : { unit, value: typed >= min && typed <= max ? typed : null, women: null };
+    patch.reps = '';
+    patch.load = NO_LOAD;
+  } else if (kind === 'none' || (info && info.type !== 'weight')) {
+    patch.load = NO_LOAD;
+  }
+  // A barbell lift in a block without a running clock is logged; anything else starts unlogged.
+  if (movement && changed) patch.log = (kind === 'barbell' || (kind == null && info?.type === 'weight')) && !timed;
+  return patch;
+}
+
 /**
  * One line of a block, written as on the whiteboard: reps, movement and weight in one row.
  * Everything else (sets of its own, the percentage's base, a complex, logging, a note) waits
@@ -128,46 +225,55 @@ function LoadInput({ item, onLoad, onMore }) {
  */
 export default function LineEditor({ item, earlier, names, weightNames, preview, timed, ladder = false, open, autoFocus, onOpen, onClose, onChange, onEnter, onMove, onRemove, onCreateMovement }) {
   const { load } = item;
-  const usesWeight = !item.movement || moveInfo(item.movement).type === 'weight';
+  // The movement decides the fields: a complex and free text keep the plain weight or percentage.
+  const equipment = item.parts ? null : lineEquipment(item);
+  const kind = equipment?.kind ?? null;
+  const usesWeight = kind ? kind === 'barbell' || kind === 'unit' || kind === 'vest' : !item.movement || moveInfo(item.movement).type === 'weight';
   const setLoad = (patch) => onChange({ load: { ...load, ...patch } });
 
-  function pick(patch) {
-    const lifted = !patch.movement || moveInfo(patch.movement).type === 'weight';
-    // Gymnastics and cardio carry no load. A lift in a block without a running clock is logged.
-    onChange({ ...patch, ...(lifted ? {} : { load: NO_LOAD }), ...(patch.movement && patch.movement !== item.movement ? { log: lifted && !timed } : {}) });
-  }
+  // Gymnastics and cardio carry no load; dumbbells, kettlebells and machines bring their own fields.
+  const pick = (patch) => onChange({ ...patch, ...movementPatch(item, patch.movement, timed) });
 
   const needsBase = load.type === 'percent' && load.base.kind === 'pr' && !item.movement && !load.base.movement;
+  const count = item.count ?? 1;
   const meta = [
     item.sets > 1 && `${item.sets} series`,
     (item.log || load.type === 'max') && 'El atleta anota',
     item.notes,
   ].filter(Boolean);
+  const gear = kind === 'unit' ? <><b>{count} {count === 1 ? equipment.one : equipment.many}</b>{count === 2 ? ' · peso de cada una' : ''}</>
+    : kind === 'vest' ? <><b>Chaleco</b> · peso del chaleco</>
+      : kind === 'machine' ? <><b>Meta en {TARGET_UNITS[item.target?.unit ?? 'cal'].long.toLowerCase()}</b> · va en la columna de reps</> : null;
+  const icon = kind && kind !== 'none' ? equipmentIcon(item) : null;
 
   return <div className="line" data-open={open}>
     {/* Enter in any field of the row goes on to the next line, so a block is typed without the mouse. */}
-    <div className="line-row" data-complex={Boolean(item.parts)} onKeyDown={(event) => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.defaultPrevented) { event.preventDefault(); onEnter(); } }}>
+    <div className="line-row" data-complex={Boolean(item.parts)} data-machine={kind === 'machine'} onKeyDown={(event) => { if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.defaultPrevented) { event.preventDefault(); onEnter(); } }}>
       {item.parts
         ? <ComplexParts item={item} names={weightNames} onEnter={onEnter}
           onParts={(parts) => onChange({ movement: null, parts, label: complexLabel(parts.filter((part) => part.movement)) })}
-          onSingle={(part) => { const linked = findMovement(part?.movement ?? '', names); onChange({ parts: undefined, movement: linked ?? null, label: linked ? '' : part?.movement ?? '' }); }} />
+          onSingle={(part) => { const linked = findMovement(part?.movement ?? '', names); const { log, ...fields } = movementPatch(item, linked, timed); onChange({ parts: undefined, movement: linked ?? null, label: linked ? '' : part?.movement ?? '', ...fields }); }} />
         : <>
-          <input className="line-reps" value={item.reps} maxLength={LIMITS.reps} placeholder={ladder ? 'Escalera' : 'Reps'} aria-label="Repeticiones"
-            onChange={(event) => onChange({ reps: event.target.value })} />
-          <MoveCombo id={item.id} value={itemName(item)} names={names} autoFocus={autoFocus} onPick={pick} onEnter={onEnter}
- />
+          {/* A machine's target is its reps: the field moves to the load column. */}
+          {kind !== 'machine' && <input className="line-reps" value={item.reps} maxLength={LIMITS.reps} placeholder={ladder ? 'Escalera' : 'Reps'} aria-label="Repeticiones"
+            onChange={(event) => onChange({ reps: event.target.value })} />}
+          <MoveCombo id={item.id} value={itemName(item)} names={names} autoFocus={autoFocus} icon={icon} onPick={pick} onEnter={onEnter} />
         </>}
-      {usesWeight ? <LoadInput item={item} onLoad={(next) => onChange({ load: next })} onMore={onOpen} /> : <span className="line-load none">Sin carga</span>}
+      {kind === 'unit' ? <UnitLoadInput item={item} equipment={equipment} onChange={onChange} />
+        : kind === 'vest' ? <div className="line-load" data-kind="vest"><WeightPair load={load} onLoad={(next) => onChange({ load: next })} what="Peso del chaleco" /></div>
+          : kind === 'machine' ? <TargetInput item={item} onChange={onChange} />
+            : usesWeight ? <LoadInput item={item} onLoad={(next) => onChange({ load: next })} onMore={onOpen} /> : <span className="line-load none">Sin carga</span>}
       <button type="button" className="icon-button line-more" aria-expanded={open} aria-label={open ? 'Cerrar opciones de la línea' : 'Más opciones de la línea'}
         onClick={open ? onClose : onOpen}><Icon name="chevronDown" weight={2.6} /></button>
       <button type="button" className="icon-button danger" aria-label="Quitar línea" onClick={onRemove}><Icon name="xmark" /></button>
     </div>
-    {!open && (meta.length > 0 || preview?.weight != null || needsBase) && <p className="line-meta">
+    {!open && (meta.length > 0 || gear || preview?.weight != null || needsBase) && <p className="line-meta">
+      {gear}{gear && meta.length > 0 ? ' · ' : ''}
       {meta.join(' · ')}
       {preview?.weight != null && <b className="num">{meta.length ? ' · ' : ''}{preview.weight} lb para este atleta</b>}
       {needsBase && <span className="warn"> Elige en las opciones de qué récord sale el porcentaje.</span>}
     </p>}
-    {open && <LineOptions item={item} earlier={earlier} weightNames={weightNames} preview={preview} usesWeight={usesWeight}
+    {open && <LineOptions item={item} equipment={equipment} earlier={earlier} weightNames={weightNames} preview={preview} usesWeight={usesWeight && (!kind || kind === 'barbell')}
       setLoad={setLoad} onChange={onChange} onMove={onMove} onClose={onClose} onCreateMovement={onCreateMovement} needsBase={needsBase} />}
   </div>;
 }
@@ -229,7 +335,7 @@ function OptionRow({ title, help, wide = false, children }) {
   </div>;
 }
 
-function LineOptions({ item, earlier, weightNames, preview, usesWeight, setLoad, onChange, onMove, onClose, onCreateMovement, needsBase }) {
+function LineOptions({ item, equipment, earlier, weightNames, preview, usesWeight, setLoad, onChange, onMove, onClose, onCreateMovement, needsBase }) {
   const { load } = item;
   const complex = Boolean(item.parts);
   const kind = kindOf(load);
@@ -254,11 +360,12 @@ function LineOptions({ item, earlier, weightNames, preview, usesWeight, setLoad,
   return <div className="line-options">
     <section className="opt-group" aria-label="Movimiento">
       <h4 className="opt-heading">Movimiento</h4>
+      {equipment && equipment.kind !== 'none' && <EquipmentOptions item={item} equipment={equipment} onChange={onChange} />}
       <OptionRow title="Complex" help="Varios movimientos seguidos sin soltar la barra, por ejemplo 1 Clean + 2 Split Jerk. Cada parte lleva sus repeticiones; quitar partes hasta dejar una la vuelve un movimiento normal.">
         {complex
           ? <button type="button" className="tinted-button" onClick={() => onChange({ parts: undefined, label: '' })}>Volver a uno</button>
           : <button type="button" className="tinted-button"
-            onClick={() => onChange({ movement: null, parts: [{ reps: 1, movement: itemName(item) }, { reps: 1, movement: '' }], label: itemName(item) ? `1 ${itemName(item)}` : '' })}>
+            onClick={() => onChange({ movement: null, parts: [{ reps: 1, movement: itemName(item) }, { reps: 1, movement: '' }], label: itemName(item) ? `1 ${itemName(item)}` : '', count: undefined, target: undefined })}>
             <Icon name="plus" weight={2.8} />Convertir en complex</button>}
       </OptionRow>
       {usesWeight && <>
@@ -317,7 +424,7 @@ function LineOptions({ item, earlier, weightNames, preview, usesWeight, setLoad,
 
     <footer className="line-foot">
       {!item.movement && !complex && item.label.trim() && <p className="line-hint">
-        «{item.label.trim()}» no está en el catálogo. <button type="button" onClick={onCreateMovement}>Crearlo como movimiento</button> para que tus atletas lleven su récord.
+        «{item.label.trim()}» no está en el catálogo. <button type="button" onClick={onCreateMovement}>Crearlo como movimiento</button> para elegir su sección y su implemento.
       </p>}
       <span className="line-tools">
         <button type="button" className="icon-button" aria-label="Subir línea" onClick={() => onMove(-1)}><Icon name="arrowUp" /></button>
@@ -326,4 +433,39 @@ function LineOptions({ item, earlier, weightNames, preview, usesWeight, setLoad,
       </span>
     </footer>
   </div>;
+}
+
+/** What the movement brings: its equipment, and how many dumbbells or kettlebells or which target unit the line uses. */
+function EquipmentOptions({ item, equipment, onChange }) {
+  const info = moveInfo(item.movement);
+  const from = <OptionRow title="Implemento" help="Sale del movimiento: cada variante es su propio movimiento del catálogo. Para otro implemento, elige o crea el movimiento que lo usa.">
+    <span className="from-move"><Icon name={equipmentIcon(item)} weight={1.9} />{equipment.label}<small>· del movimiento</small></span>
+  </OptionRow>;
+  if (equipment.kind === 'unit') {
+    return <>{from}
+      <OptionRow title="Cantidad" wide help={`Cuántas ${equipment.many} usa el atleta. El peso de la fila es el de cada ${equipment.one}, para chicos / chicas.`}>
+        <div className="choice count-choice" role="radiogroup" aria-label={`Cantidad de ${equipment.many}`}>
+          {[1, 2].map((count) => <button type="button" key={count} role="radio" aria-checked={(item.count ?? 1) === count} onClick={() => onChange({ count })}>
+            <Icon name={count === 2 ? equipment.pair : equipment.icon} weight={1.9} />{count}
+          </button>)}
+        </div>
+        <p className="opt-note">Por defecto <b>{info.defaultCount ?? 1}</b>, como está en el movimiento. El peso es <b>por {equipment.one}</b>, sin %. Con «Anota peso y reps», el atleta elige el que usó de una lista de pesos estándar.</p>
+      </OptionRow>
+    </>;
+  }
+  if (equipment.kind === 'vest') {
+    return <>{from}<div className="opt-row"><p className="opt-note">El peso del chaleco lo escribes tú (chicos / chicas). El atleta lo ve fijo.</p></div></>;
+  }
+  if (equipment.kind === 'machine') {
+    const target = item.target ?? NO_TARGET;
+    return <>{from}
+      <OptionRow title="Meta" wide help="La meta de la máquina va en la columna de reps, como cualquier repetición. Tiempo se escribe en m:ss.">
+        <Choice label="Unidad de la meta" size="small" value={target.unit}
+          options={TARGET_UNIT_KEYS.map((key) => ({ value: key, label: TARGET_UNITS[key].long }))}
+          onChange={(unit) => onChange({ target: { unit, value: null, women: null } })} />
+        <p className="opt-note">Por defecto <b>{TARGET_UNITS[info.defaultTarget ?? 'cal'].long.toLowerCase()}</b>, como está en el movimiento. Sin peso ni %: la meta son las reps de la línea.</p>
+      </OptionRow>
+    </>;
+  }
+  return from;
 }

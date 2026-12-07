@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CATALOG_TABS, CUSTOM_GROUP, TAB_CATEGORIES, getCatalog } from '../../lib/catalog';
+import {
+  CATALOG_TABS, CUSTOM_GROUP, EQUIPMENT, EQUIPMENT_KEYS, RECORD_TABS, TAB_CATEGORIES, TARGET_UNIT_KEYS, TARGET_UNITS, getCatalog,
+} from '../../lib/catalog';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
 import Sheet from '../ui/sheet';
@@ -15,6 +17,14 @@ const TAB_HINTS = {
   Cardio: 'Se mide en tiempo (mm:ss); un tiempo menor es mejor.',
   Benchmarks: 'Se mide en tiempo (mm:ss); un tiempo menor es mejor.',
   Gymnastics: 'Se mide en repeticiones máximas sin pausa; más es mejor. Aparece en Execute y en la carga rápida.',
+  WOD: 'Solo para programar, sin récord. Aparece en el editor del coach y en el plan del atleta, no en Execute, la carga rápida ni Récords.',
+};
+// The equipment a section suggests; the coach can pick any other.
+const TAB_EQUIPMENT = { Lift: 'barbell', Cardio: 'row', Benchmarks: 'none', Gymnastics: 'none' };
+const EQUIPMENT_HINTS = {
+  barbell: 'Como siempre: lb o % de un PR y la calculadora de discos.',
+  vest: 'Escribes el peso del chaleco en cada línea; el atleta lo ve fijo.',
+  none: 'Sin carga.',
 };
 
 // The section's groups, with "Mis movimientos" always offered as the default place.
@@ -25,8 +35,9 @@ function groupsOf(tab) {
 }
 
 /**
- * Creates an own movement. `preset` opens the sheet ({ tab, group }) and can preselect
- * the section and category.
+ * Creates an own movement. `preset` opens the sheet ({ tab, group, name, programming }) and can
+ * preselect the section, the category and the name. `programming` (the coach's editor) adds the WOD
+ * section and the equipment, which decides the fields of the lines that use the movement.
  */
 export default function NewMovementSheet({ preset, onClose, onCreate }) {
   const alert = useAlert();
@@ -35,6 +46,11 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
   const [group, setGroup] = useState(CUSTOM_GROUP.name);
   const [newGroup, setNewGroup] = useState('');
   const [saving, setSaving] = useState(false);
+  const [equipment, setEquipment] = useState('none');
+  const [count, setCount] = useState(2);
+  const [unit, setUnit] = useState('cal');
+  const programming = Boolean(preset?.programming);
+  const tabs = programming ? CATALOG_TABS : RECORD_TABS;
   const newGroupInput = useRef(null);
   const groups = groupsOf(tab);
   const creatingGroup = group === NEW_GROUP;
@@ -42,13 +58,15 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
 
   useEffect(() => {
     if (!preset) return;
-    const startTab = CATALOG_TABS.includes(preset.tab) ? preset.tab : 'Lift';
-    setName(''); setNewGroup(''); setTab(startTab);
+    const startTab = (preset.programming ? CATALOG_TABS : RECORD_TABS).includes(preset.tab) ? preset.tab : 'Lift';
+    setName(preset.name ?? ''); setNewGroup(''); setTab(startTab);
+    setEquipment(TAB_EQUIPMENT[startTab] ?? 'dumbbell'); setCount(2); setUnit('cal');
     setGroup(preset.group && groupsOf(startTab).some((g) => g.name === preset.group) ? preset.group : CUSTOM_GROUP.name);
   }, [preset]);
 
   function changeTab(next) {
     setTab(next);
+    if (TAB_EQUIPMENT[next]) setEquipment(TAB_EQUIPMENT[next]);
     if (!creatingGroup) setGroup(CUSTOM_GROUP.name);
   }
 
@@ -61,6 +79,11 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
     event.preventDefault();
     if (!canSave) return;
     const input = { name, category: TAB_CATEGORIES[tab] };
+    if (programming) {
+      input.equipment = equipment;
+      if (EQUIPMENT[equipment].kind === 'unit') input.defaultCount = count;
+      if (EQUIPMENT[equipment].kind === 'machine') input.defaultTarget = unit;
+    }
     // Without a group the server keeps the movement in "Mis movimientos".
     if (creatingGroup) input.groupName = newGroup;
     else if (group !== CUSTOM_GROUP.name) input.groupName = group;
@@ -91,8 +114,10 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
 
       <h3 className="list-header">Sección</h3>
       <SegmentedControl label="Sección" value={tab} onChange={changeTab}
-        options={CATALOG_TABS.map((key) => ({ value: key, label: key }))} />
+        options={tabs.map((key) => ({ value: key, label: key }))} />
       <p className="list-footer form-group">{TAB_HINTS[tab]}</p>
+
+      {programming && <EquipmentPicker equipment={equipment} count={count} unit={unit} onEquipment={setEquipment} onCount={setCount} onUnit={setUnit} />}
 
       <h3 className="list-header">Categoría</h3>
       <div className="chips wrap" role="group" aria-label="Categoría">
@@ -112,8 +137,38 @@ export default function NewMovementSheet({ preset, onClose, onCreate }) {
       <p className="list-footer">
         {creatingGroup
           ? `Se crea en ${tab} y la puedes usar en tus próximos movimientos.`
-          : `Aparecerá en ${tab} dentro de ${group}. Solo tú lo ves.`}
+          : programming ? `Aparecerá en ${tab} dentro de ${group}. Tus atletas lo ven en su plan.` : `Aparecerá en ${tab} dentro de ${group}. Solo tú lo ves.`}
       </p>
     </form>
   </Sheet>;
+}
+
+/** What the movement is done with, and what its lines start with: 1 or 2 units, or a target unit. */
+function EquipmentPicker({ equipment, count, unit, onEquipment, onCount, onUnit }) {
+  const chosen = EQUIPMENT[equipment];
+  return <>
+    <h3 className="list-header">Implemento</h3>
+    <div className="eq-grid form-group" role="radiogroup" aria-label="Implemento">
+      {EQUIPMENT_KEYS.map((key) => <button type="button" key={key} role="radio" aria-checked={key === equipment} onClick={() => onEquipment(key)}>
+        <Icon name={EQUIPMENT[key].icon} weight={1.8} />{EQUIPMENT[key].label}
+      </button>)}
+    </div>
+    {chosen.kind === 'unit' && <>
+      <h3 className="list-header">Cantidad por defecto</h3>
+      <div className="choice count-choice" role="radiogroup" aria-label="Cantidad por defecto">
+        {[1, 2].map((option) => <button type="button" key={option} role="radio" aria-checked={option === count} onClick={() => onCount(option)}>
+          <Icon name={option === 2 ? chosen.pair : chosen.icon} weight={1.9} />{option}
+        </button>)}
+      </div>
+      <p className="list-footer form-group">La línea empieza con {count} {count === 1 ? chosen.one : chosen.many}; puedes cambiarlo en cada línea.</p>
+    </>}
+    {chosen.kind === 'machine' && <>
+      <h3 className="list-header">Meta por defecto</h3>
+      <div className="choice" role="radiogroup" aria-label="Meta por defecto">
+        {TARGET_UNIT_KEYS.map((key) => <button type="button" key={key} role="radio" aria-checked={key === unit} onClick={() => onUnit(key)}>{TARGET_UNITS[key].long}</button>)}
+      </div>
+      <p className="list-footer form-group">La meta va en la columna de reps; sin peso.</p>
+    </>}
+    {EQUIPMENT_HINTS[chosen.kind] && <p className="list-footer form-group">{EQUIPMENT_HINTS[chosen.kind]}</p>}
+  </>;
 }
