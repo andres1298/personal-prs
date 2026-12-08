@@ -124,7 +124,12 @@ test('own movements declare their equipment; lifts default to the barbell and WO
     { name: 'Bad', category: 'WOD', equipment: 'dumbbell', defaultCount: 3 }, { name: 'Bad', category: 'WOD', equipment: 'vest', defaultCount: 1 },
     { name: 'Bad', category: 'WOD', equipment: 'row', defaultTarget: 'km' }, { name: 'Bad', category: 'WOD', equipment: 'kettlebell', defaultTarget: 'cal' },
     { name: 'Bad', category: 'WOD', measurementType: 'WEIGHT' }, { name: 'Bad', category: 'LIFT', equipment: 'none' },
+    // A lift's record is a weight: never a machine.
+    { name: 'Bad', category: 'LIFT', equipment: 'row' }, { name: 'Bad', category: 'LIFT', equipment: 'airbike' },
   ]) await assert.rejects(api.createMovement(ownerId, input), api.MovementInputError);
+  for (const equipment of ['kettlebell', 'vest']) {
+    assert.equal((await api.createMovement(ownerId, { name: `Lift ${equipment}`, category: 'LIFT', equipment })).equipment, equipment);
+  }
   assert.equal((await api.createMovement(ownerId, { name: 'DB Bench', category: 'LIFT', equipment: 'dumbbell' })).equipment, 'dumbbell');
   // A lift stored without equipment (before the migration, or by an older deployment) is on a barbell.
   const listed = await api.listMovements(ownerId);
@@ -200,4 +205,22 @@ test('deleting an own movement with records reports the count until confirmed, t
   assert.deepEqual(await api.deleteMovement(ownerId, 'mine', true), { deletedRecords: 2 });
   assert.deepEqual(db.records, [{ profileId: ownerId, movementId: 'back-squat' }]);
   assert.deepEqual(db.movements.map((movement) => movement.id), ['back-squat', 'fran']);
+});
+
+test('the equipment of named movements, for checking the lines that use them', async () => {
+  const { api, db } = await service({ movements: [
+    shared('back-squat', 'Back Squat'),
+    { ...shared('row', 'Row'), category: 'WOD', measurementType: 'NONE', equipment: 'ROW' },
+    { ...shared('old', 'Old Lift'), equipment: 'NONE' },
+    { ...shared('mine', 'DB Press'), ownerId, category: 'WOD', measurementType: 'NONE', equipment: 'DUMBBELL' },
+  ] });
+  const queries = [];
+  const findMany = db.movement.findMany;
+  db.movement.findMany = async (query) => { queries.push(query); return findMany(query); };
+  const equipmentOf = await api.equipmentLookup(ownerId, ['Back Squat', 'row', 'Old Lift', 'db press', null, 'Back Squat'], db);
+  assert.deepEqual(['back squat', 'ROW', 'Old Lift', 'DB PRESS', 'Nope'].map(equipmentOf), ['barbell', 'row', 'barbell', 'dumbbell', undefined]);
+  // Only the coach's own and shared movements, looked up once without case.
+  assert.deepEqual(queries[0].where, { name: { in: ['Back Squat', 'row', 'Old Lift', 'db press'], mode: 'insensitive' }, OR: [{ ownerId: null }, { ownerId }] });
+  assert.equal((await api.equipmentLookup(ownerId, [null], db))('Back Squat'), undefined, 'no names: no query');
+  assert.equal(queries.length, 1);
 });

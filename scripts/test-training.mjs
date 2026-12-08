@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addDays, addMonths, checkLoggedWeights, cloneContent, complexLabel, hasLogging, isDate, loadText, monthWeeks, newBlock, newItem, normalizeContent,
+  addDays, addMonths, allowedWeights, checkLineEquipment, checkLoggedWeights, cloneContent, complexLabel, hasLogging, isDate, itemResultText, loadText, monthWeeks, newBlock, newItem, normalizeContent,
   normalizeResults, recordCandidate, resolveLoad, STANDARD_WEIGHTS, targetText, TrainingInputError, volumeText, weekStart,
 } from '../src/lib/training.js';
 
@@ -148,6 +148,8 @@ test('a logged weight is a record candidate only for 1, 3 or 5 reps of a catalog
   assert.equal(recordCandidate(squat, { weight: 300, reps: 2 }, bestOf), null);
   assert.equal(recordCandidate(pull, { weight: 400, reps: 1 }, bestOf), null);
   assert.equal(recordCandidate(max, { reps: 1 }, bestOf), null);
+  // A dumbbell or kettlebell weight is per unit: never a lift's record, even on a Lift movement.
+  assert.equal(recordCandidate({ movement: 'DB Bench', count: 2, reps: '1', load: weight(50) }, { weight: 500, reps: 1 }, () => null), null);
 });
 
 test('a pasted copy has fresh ids and keeps its internal percentage base', () => {
@@ -246,4 +248,60 @@ test('logged dumbbell and kettlebell weights: standard ones, the coach\'s, or on
   assert.throws(() => check({ [db.id]: { weight: 47 } }), TrainingInputError);
   assert.throws(() => check({ [kb.id]: { weight: 54 } }), TrainingInputError);
   check({ [db.id]: { weight: 47 } }, { items: { [db.id]: { weight: 47 } } });
+});
+
+test('count and target come from a movement: never on free text or a complex, and a machine logs no weight', () => {
+  rejects({ label: 'DB Press', reps: '10', count: 1, load: weight(50) });
+  rejects({ label: 'Remo', target: { unit: 'cal', value: 20 } });
+  rejects({ movement: 'Row', target: { unit: 'cal', value: 20 }, log: true });
+  assert.equal(lineOf({ movement: 'Row', target: { unit: 'cal', value: 20 }, log: false }).log, false);
+});
+
+test('the server ties count and target to the movement\'s equipment when it knows the movement', () => {
+  const gear = { 'back squat': 'barbell', 'db snatch': 'dumbbell', 'kb swings': 'kettlebell', row: 'row', 'lunges con chaleco': 'vest' };
+  const equipmentOf = (name) => gear[name.toLowerCase()];
+  const check = (patch) => checkLineEquipment(normalizeContent({ blocks: [newBlock({ items: [newItem(patch)] })] }), equipmentOf);
+  const refused = (patch) => assert.throws(() => check(patch), TrainingInputError, JSON.stringify(patch));
+  check({ movement: 'DB Snatch', reps: '10', count: 1, load: weight(50, 35), log: true });
+  check({ movement: 'KB Swings', reps: '15', count: 2, load: weight(53) });
+  check({ movement: 'Row', target: { unit: 'm', value: 1000 } });
+  check({ movement: 'Back Squat', reps: '5', load: weight(185), log: true });
+  check({ movement: 'Lunges con chaleco', reps: '20', load: weight(20, 14) });
+  // A movement the server does not know (deleted since) keeps saving as it was.
+  check({ movement: 'Old DB Press', reps: '10', count: 2, load: weight(40) });
+  check({ movement: 'Old Rower', target: { unit: 'cal', value: 20 } });
+  refused({ movement: 'Back Squat', reps: '5', count: 2, load: weight(135) });
+  refused({ movement: 'Lunges con chaleco', reps: '20', count: 1, load: weight(20) });
+  refused({ movement: 'Back Squat', target: { unit: 'cal', value: 20 } });
+  refused({ movement: 'DB Snatch', target: { unit: 'cal', value: 20 } });
+  refused({ movement: 'Row', reps: '10', log: true });
+  refused({ movement: 'Row', reps: '10', load: weight(20) });
+  // Content saved before equipment existed has neither field and stays valid.
+  check({ movement: 'Back Squat', sets: 5, reps: '3', load: percent(75, pr()), log: true });
+});
+
+test('logged weights follow the line\'s own list: dumbbells for a dumbbell, kettlebells for a kettlebell', () => {
+  const db = newItem({ movement: 'DB Snatch', count: 1, load: weight(22.5, 15), log: true });
+  const kb = newItem({ movement: 'KB Swings', count: 1, load: weight(53, 35), log: true });
+  const lost = newItem({ movement: 'Deleted DB', count: 2, load: weight(40), log: true });
+  const content = { blocks: [newBlock({ items: [db, kb, lost] })] };
+  const equipmentOf = (name) => ({ 'DB Snatch': 'dumbbell', 'KB Swings': 'kettlebell' })[name];
+  const check = (items) => checkLoggedWeights(content, { items, blocks: {} }, null, equipmentOf);
+  check({ [db.id]: { weight: 45 }, [kb.id]: { weight: 44 } });
+  assert.throws(() => check({ [db.id]: { weight: 18 } }), TrainingInputError, 'a kettlebell weight on dumbbells');
+  assert.throws(() => check({ [kb.id]: { weight: 10 } }), TrainingInputError, 'a dumbbell weight on a kettlebell');
+  check({ [db.id]: { weight: 22.5 }, [kb.id]: { weight: 35 } });
+  // Unknown equipment: either list, as the athlete's sheet offers.
+  check({ [lost.id]: { weight: 18 } });
+  check({ [lost.id]: { weight: 15 } });
+  assert.throws(() => check({ [lost.id]: { weight: 19 } }), TrainingInputError);
+  assert.deepEqual(allowedWeights('kettlebell'), STANDARD_WEIGHTS.kettlebell);
+  assert.equal(allowedWeights(undefined).length, STANDARD_WEIGHTS.dumbbell.length + STANDARD_WEIGHTS.kettlebell.length);
+});
+
+test('a logged line reads with its count on dumbbells and kettlebells', () => {
+  assert.equal(itemResultText({ count: 2 }, { weight: 45, reps: 10 }), '2 × 45 lb × 10 reps');
+  assert.equal(itemResultText({ count: 1 }, { weight: 53 }), '1 × 53 lb');
+  assert.equal(itemResultText({}, { weight: 185, reps: 5 }), '185 lb × 5 reps');
+  assert.equal(itemResultText({ count: 2 }, { reps: 12 }), '12 reps');
 });

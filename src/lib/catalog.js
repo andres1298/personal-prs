@@ -56,6 +56,8 @@ export const EQUIPMENT = {
   none: { label: 'Ninguno', kind: 'none', icon: 'person' },
 };
 export const EQUIPMENT_KEYS = ['none', 'barbell', 'dumbbell', 'kettlebell', 'vest', 'row', 'ski', 'bike', 'airbike'];
+/** What a Lift movement can be done with: its record is a weight, so it is loaded and never a machine. */
+export const LIFT_EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'vest'];
 /** A machine's target unit: 'time' is in seconds and reads as m:ss, without a unit. */
 export const TARGET_UNITS = {
   cal: { label: 'cal', long: 'Calorías' },

@@ -13,6 +13,8 @@ const CATEGORY_TYPES = { LIFT: 'WEIGHT', CARDIO: 'TIME', BENCHMARK: 'TIME', GYMN
 const EQUIPMENT = ['none', 'barbell', 'dumbbell', 'kettlebell', 'vest', 'row', 'ski', 'bike', 'airbike'];
 const COUNTED = ['dumbbell', 'kettlebell'];
 const MACHINES = ['row', 'ski', 'bike', 'airbike'];
+// A lift's record is a weight, so it is always loaded and never a machine.
+const LIFT_EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'vest'];
 const TARGET_UNITS = { cal: 'CALORIES', m: 'METERS', time: 'TIME' };
 const TARGET_KEYS = Object.fromEntries(Object.entries(TARGET_UNITS).map(([key, unit]) => [unit, key]));
 
@@ -34,6 +36,11 @@ function requireProfileId(profileId) {
   return profileId.toLowerCase();
 }
 
+// A lift is always loaded: one stored without equipment (created before it existed, or by an older
+// deployment while the column took its default) is on a barbell.
+const equipmentKey = (movement) => (movement.category === 'LIFT' && (!movement.equipment || movement.equipment === 'NONE') ? 'barbell'
+  : movement.equipment ? movement.equipment.toLowerCase() : 'none');
+
 function movementDto(movement, profileId) {
   return {
     id: movement.id,
@@ -41,10 +48,7 @@ function movementDto(movement, profileId) {
     category: movement.category,
     groupName: movement.groupName,
     measurementType: movement.measurementType,
-    // A lift is always loaded: one stored without equipment (created before it existed, or by an older
-    // deployment while the column took its default) is on a barbell.
-    equipment: movement.category === 'LIFT' && (!movement.equipment || movement.equipment === 'NONE') ? 'barbell'
-      : movement.equipment ? movement.equipment.toLowerCase() : 'none',
+    equipment: equipmentKey(movement),
     defaultCount: movement.defaultCount ?? null,
     defaultTarget: TARGET_KEYS[movement.defaultTarget] ?? null,
     custom: movement.ownerId === profileId,
@@ -82,13 +86,13 @@ function validatedKind(input) {
 }
 
 // What the movement is done with. Without one, a lift is on a barbell and anything else has none;
-// a lift always has some.
+// a lift is always loaded (barbell, dumbbells, kettlebells or a vest).
 // Dumbbells and kettlebells start with one or two units (one by default) and machines with a target
 // unit (calories by default); other equipment keeps neither.
 function validatedEquipment(input, category) {
   const equipment = input.equipment ?? (category === 'LIFT' ? 'barbell' : 'none');
   if (!EQUIPMENT.includes(equipment)) throw new MovementInputError('Unknown equipment.');
-  if (category === 'LIFT' && equipment === 'none') throw new MovementInputError('A lift is loaded: pick its equipment.');
+  if (category === 'LIFT' && !LIFT_EQUIPMENT.includes(equipment)) throw new MovementInputError('A lift is done with a barbell, dumbbells, kettlebells or a vest.');
   const count = input.defaultCount ?? null;
   const target = input.defaultTarget ?? null;
   if (count !== null && (!COUNTED.includes(equipment) || (count !== 1 && count !== 2))) {
@@ -102,6 +106,24 @@ function validatedEquipment(input, category) {
     defaultCount: COUNTED.includes(equipment) ? count ?? 1 : null,
     defaultTarget: MACHINES.includes(equipment) ? TARGET_UNITS[target ?? 'cal'] : null,
   };
+}
+
+/**
+ * What each named movement is done with, among the ones a coach programs from (shared ones and the
+ * coach's own): a function from a name (any case) to its equipment key, undefined for a name it does
+ * not find. It feeds checkLineEquipment and checkLoggedWeights.
+ */
+export async function equipmentLookup(coachId, names, db = getPrisma()) {
+  const unique = [...new Set(names.filter((name) => typeof name === 'string' && name))];
+  if (!unique.length) return () => undefined;
+  const movements = await db.movement.findMany({
+    where: { name: { in: unique, mode: 'insensitive' }, OR: [{ ownerId: null }, { ownerId: coachId }] },
+    select: { name: true, ownerId: true, category: true, equipment: true },
+  });
+  // The coach's own movement wins over a shared one of the same name.
+  const sorted = [...movements].sort((a, b) => Number(a.ownerId !== null) - Number(b.ownerId !== null));
+  const byName = new Map(sorted.map((movement) => [movement.name.toLowerCase(), equipmentKey(movement)]));
+  return (name) => byName.get(String(name).toLowerCase());
 }
 
 // Shared movements, the member's own and the ones their coach created, each flagged with the

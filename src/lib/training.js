@@ -154,14 +154,18 @@ function normalizeItem(input, seen, earlierItems) {
   const parts = movement ? null : normalizeParts(input.parts);
   const reps = text(input.reps, LIMITS.reps, 'Reps');
   // Dumbbells and kettlebells: how many, and a fixed weight per unit (never a percentage of a record).
+  // Both come from a movement's equipment, so free text and a complex never carry them.
   const count = input.count == null ? null : input.count;
   if (count != null) {
     if (count !== 1 && count !== 2) fail('A line uses one or two dumbbells or kettlebells.');
     if (load.type !== 'none' && load.type !== 'weight') fail('Dumbbells and kettlebells take a weight in lb.');
+    if (!movement) fail('Only a dumbbell or kettlebell movement says how many.');
   }
-  // A machine's target is the line's volume, so it replaces the reps and carries no load.
+  // A machine's target is the line's volume, so it replaces the reps, carries no load and logs no weight.
   const target = input.target == null ? null : normalizeTarget(input.target);
   if (target && (count != null || load.type !== 'none' || reps)) fail('A machine target replaces the reps and the load.');
+  if (target && !movement) fail('Only a machine movement takes a target.');
+  if (target && input.log === true) fail('A machine line logs no weight.');
   return {
     id: itemId, movement, label, ...(parts ? { parts } : {}),
     // One set is the same as none: only two or more are worth saying.
@@ -236,21 +240,58 @@ export function normalizeResults(input) {
   return { items, blocks };
 }
 
+const COUNTED = ['dumbbell', 'kettlebell'];
+const MACHINES = ['row', 'ski', 'bike', 'airbike'];
+
+/**
+ * Checks that each line fits its movement's equipment, for the movements the server knows
+ * (`equipmentOf(name)` returns 'barbell', 'dumbbell', 'row'…, or undefined when it does not know
+ * the name): only dumbbells and kettlebells say how many, only a machine takes a target, and a
+ * machine line logs no weight. Lines of movements it does not know are left as they are, so content
+ * saved before a movement was deleted keeps saving. Throws TrainingInputError.
+ */
+export function checkLineEquipment(content, equipmentOf) {
+  for (const item of allItems(content)) {
+    const equipment = item.movement ? equipmentOf(item.movement) : undefined;
+    if (!equipment) continue;
+    if (item.count != null && !COUNTED.includes(equipment)) fail(`${item.movement} is not done with dumbbells or kettlebells.`);
+    if (item.target && !MACHINES.includes(equipment)) fail(`${item.movement} is not a machine: it takes no target.`);
+    if (MACHINES.includes(equipment) && (item.log || item.load.type !== 'none')) fail(`${item.movement} is a machine: it carries and logs no weight.`);
+  }
+}
+
+/** The weights an athlete may pick on a counted line: its equipment's list, or both lists when the equipment is unknown. */
+export function allowedWeights(equipment) {
+  return COUNTED.includes(equipment) ? STANDARD_WEIGHTS[equipment] : [...STANDARD_WEIGHTS.dumbbell, ...STANDARD_WEIGHTS.kettlebell];
+}
+
 /**
  * Checks the weights an athlete logged on dumbbell and kettlebell lines (the ones with `count`): each
- * new or changed one must be a standard weight or one the coach wrote for the line. A weight that is
- * already saved stays valid, so a later edit of the session never blocks saving other results.
- * Throws TrainingInputError.
+ * new or changed one must be a standard weight of the line's equipment (`equipmentOf(name)`, as in
+ * checkLineEquipment; both lists when it is unknown) or one the coach wrote for the line. A weight
+ * that is already saved stays valid, so a later edit of the session never blocks saving other
+ * results. Throws TrainingInputError.
  */
-export function checkLoggedWeights(content, results, previous = null) {
-  const standard = new Set([...STANDARD_WEIGHTS.dumbbell, ...STANDARD_WEIGHTS.kettlebell]);
+export function checkLoggedWeights(content, results, previous = null, equipmentOf = () => undefined) {
   for (const item of allItems(content)) {
     if (item.count == null) continue;
     const weight = results.items?.[item.id]?.weight;
     if (weight == null || weight === previous?.items?.[item.id]?.weight) continue;
     const coach = item.load?.type === 'weight' ? [item.load.value, item.load.women] : [];
-    if (!standard.has(weight) && !coach.includes(weight)) fail('Pick one of the standard weights.');
+    if (!allowedWeights(item.movement ? equipmentOf(item.movement) : undefined).includes(weight) && !coach.includes(weight)) {
+      fail('Pick one of the standard weights.');
+    }
   }
+}
+
+/**
+ * What an athlete logged on a line: "185 lb × 5 reps", "10 reps". On dumbbells and kettlebells the
+ * weight is per unit, so it says how many: "2 × 45 lb × 10 reps".
+ */
+export function itemResultText(item, result) {
+  const weight = result?.weight != null ? `${item.count ? `${item.count} × ` : ''}${result.weight} lb` : null;
+  const reps = result?.reps != null ? `${result.reps} reps` : null;
+  return [weight, reps].filter(Boolean).join(' × ');
 }
 
 const SCORE_UNITS = { reps: 'reps', calories: 'cal', distance: 'm', weight: 'lb' };
@@ -364,7 +405,8 @@ export function resolveLoad(item, results, bestOf, division = null) {
  * repetitions (logged, or the ones prescribed), and must beat `bestOf(movement, rm)`.
  */
 export function recordCandidate(item, result, bestOf) {
-  if (!item.movement || !(result?.weight > 0)) return null;
+  // A dumbbell or kettlebell weight is per unit: never a lift's record.
+  if (!item.movement || item.count != null || !(result?.weight > 0)) return null;
   const reps = result.reps ?? (/^\d+$/.test(item.reps) ? Number(item.reps) : item.load.type === 'max' ? 1 : null);
   if (!BASE_RMS.includes(reps)) return null;
   const best = bestOf(item.movement, reps);
