@@ -18,6 +18,8 @@
   --scrim: rgba(13, 13, 13, .35);
   /* How much of a category's block is used as text or outline on the ground (see --accent). */
   --accent-mix: 74%;
+  /* How much of a category's block an equipment glyph uses: darker on the light ground, so it keeps 3:1. */
+  --glyph-mix: 66%;
   --shadow: 0 10px 30px -10px rgba(0, 0, 0, .35);
   /* The light that sweeps across loading placeholders (see .skeleton). */
   --shimmer: color-mix(in oklab, var(--surface) 75%, transparent);
@@ -66,6 +68,7 @@
     --inverse-ink: #0d0d0d;
     --scrim: rgba(0, 0, 0, .6);
     --accent-mix: 100%;
+    --glyph-mix: 100%;
     --shadow: 0 10px 30px -10px rgba(0, 0, 0, .8);
     --shimmer: color-mix(in oklab, var(--ink) 8%, transparent);
     --danger: #ff6a4d;
@@ -1087,7 +1090,10 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 .plan-reps-cell { flex: none; min-width: 40px; text-align: center; }
 .plan-reps { color: var(--b); font-size: 30px; text-transform: none; }
 .nowrap { white-space: nowrap; }
-.plan-reps .nowrap { color: inherit; font-size: inherit; font-weight: inherit; }
+.plan-reps .nowrap, .plan-reps .word { color: inherit; font-size: inherit; font-weight: inherit; }
+/* One word of Words: kept whole (no break at its hyphens) and moved to the next line when it does not
+   fit, unless it is longer than the whole line, which then breaks inside it rather than overflow. */
+.word { display: inline-block; max-width: 100%; overflow-wrap: anywhere; color: inherit; font-size: inherit; font-weight: inherit; }
 .plan-item-text .plan-reps[data-place="above"] { color: var(--b); font-size: 22px; font-weight: 900; line-height: 1; }
 .plan-item-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .plan-item-text b { font-size: 20px; font-weight: 800; line-height: 1.12; overflow-wrap: anywhere; }
@@ -1117,23 +1123,32 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 .weight-sheet-hint { margin: 0; color: var(--ink2); font-size: 14px; text-align: center; }
 
 /* ---------- Equipment beyond the barbell (issue #139) ---------- */
+/* An equipment glyph in its block's color, set where the block color is (it follows --b). */
+:where(.name-eq, .plan-load, .unit, .load-stack, .log-note, .line-move, .from-move) { --glyph: color-mix(in oklab, var(--b) var(--glyph-mix), black); }
 /* Every reps cell of a block takes the widest one's width (useRepsColumn), so names line up. */
 .plan-reps-cell { width: var(--rc, auto); }
 /* A machine target is reps: the number big, its unit (or the women's value) small under it. */
 .reps-stack { display: inline-grid; justify-items: center; line-height: .9; }
 .reps-stack small { margin-top: 3px; color: var(--ink2); font: 800 12px/1 var(--font); font-stretch: 100%; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .reps-stack[data-place="above"] { display: inline-flex; align-items: baseline; gap: 4px; justify-items: start; }
-/* Names wrap between words only, never at a hyphen ("Step-overs"). */
+/* Names wrap between words only, never at a hyphen ("Step-overs"): see .word. */
 .plan-item-text b { overflow-wrap: normal; hyphens: none; }
+.plan-item-text b span { color: inherit; font-size: inherit; font-weight: inherit; }
+/* On a small phone the name keeps room for its words: a little smaller, and when it would be left
+   narrower than 64 px, the weight moves under it (to the right) instead of squeezing it letter by letter. */
+.plan-item-main { flex-wrap: wrap; }
+.plan-item-text { min-width: min(64px, 100%); }
+.plan-item-main > :is(.plan-load, .plan-weight) { margin-left: auto; }
+.plan-item-text b { font-size: clamp(16px, 4.9vw, 20px); }
 .name-eq { display: inline-flex; align-items: center; gap: 8px; }
-.name-eq svg { flex: none; width: 24px; height: 24px; color: var(--b); }
+.name-eq svg { flex: none; width: 24px; height: 24px; color: var(--glyph); }
 .w2 { color: var(--ink2); font-size: .82em; }
 /* The coach's dumbbells, kettlebells or vest: the equipment on top, "2×50 lb" under it. */
 .plan-load {
   flex: none; display: inline-grid; justify-items: center; align-content: center; gap: 4px; min-width: 64px; min-height: 64px; padding: 8px 10px;
   border-radius: 12px; background: color-mix(in srgb, var(--b) 14%, var(--surface)); color: var(--ink);
 }
-.plan-load svg { width: 24px; height: 24px; color: var(--b); }
+.plan-load svg { width: 24px; height: 24px; color: var(--glyph); }
 .plan-load .v { font-size: 24px; white-space: nowrap; }
 .plan-load .v .x { margin-right: 1px; color: var(--ink2); font-size: 17px; }
 .plan-load .v small { margin-left: 2px; color: var(--ink2); font: 800 11px var(--font); font-stretch: 100%; text-transform: none; }
@@ -1143,7 +1158,7 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 /* The standard weights: one drawing per unit, then a grid of buttons; the coach's is marked. */
 .unit-visual { display: flex; justify-content: center; gap: 14px; padding: 6px 0 2px; }
 .unit { display: grid; justify-items: center; gap: 8px; width: 104px; padding: 12px 8px 10px; border-radius: 16px; background: color-mix(in srgb, var(--b) 14%, var(--surface)); }
-.unit svg { width: 52px; height: 52px; color: var(--b); }
+.unit svg { width: 52px; height: 52px; color: var(--glyph); }
 .unit b { font: 900 22px/1 var(--display); font-stretch: 125%; }
 .unit b small { margin-left: 2px; color: var(--ink2); font: 800 12px var(--font); }
 .pick-note { margin: 0; color: var(--ink2); font-size: 14px; line-height: 1.4; text-align: center; }

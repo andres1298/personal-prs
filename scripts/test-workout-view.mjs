@@ -4,7 +4,7 @@ import { buildCatalog, moveInfo, RECORD_TABS, recordCatalog, setCatalog } from '
 import { normalizeContent, newBlock, newItem } from '../src/lib/training.js';
 import {
   blockRows, blockStats, canLogLoad, divisionWeight, equipmentIcon, fitsColumn, hasRepsColumn, isBarbellLine, isShortReps, joinLoads,
-  lineEquipment, lineVolume, repsText, standardWeights, startExercise,
+  ANY_UNIT, lineEquipment, lineVolume, repsText, standardWeights, startExercise,
 } from '../src/lib/workout-view.js';
 
 setCatalog(null);
@@ -149,6 +149,8 @@ test('volume per division: reps as written, a machine target for the athlete\'s 
   assert.deepEqual(lineVolume(row, null), { num: '1000', unit: 'm' });
   assert.deepEqual(lineVolume({ target: target('time', 120, 105) }, null), { num: '2:00', unit: '', women: '1:45' });
   assert.deepEqual(lineVolume({ sets: 3, target: target('cal', 15) }, 'MEN'), { num: '3×15', unit: 'cal' });
+  assert.deepEqual(lineVolume({ sets: 3, target: target('time', 120, 105) }, null), { num: '3×2:00', unit: '', women: '1:45' }, 'the sets are said once');
+  assert.deepEqual(lineVolume({ sets: 3, target: target('cal', 20, 15) }, 'WOMEN'), { num: '3×15', unit: 'cal' });
   assert.deepEqual(lineVolume({ sets: 5, reps: '3' }, 'WOMEN'), { num: '5×3', unit: '' });
   assert.equal(lineVolume({ reps: '' }, 'MEN'), null);
   assert.equal(fitsColumn(lineVolume({ target: target('m', 42195) })), false, 'a marathon goes above the name');
@@ -240,4 +242,20 @@ test('coach rows: dumbbells, kettlebells and machine targets', () => {
   assert.deepEqual(bike.cell, { num: '20', unit: 'cal', women: '15' });
   assert.equal(bike.volume, '', 'a target has no reps text');
   assert.deepEqual(db.cell, { num: '10', unit: '' });
+});
+
+test('a dumbbell or kettlebell line whose movement is gone still reads and logs from its count', () => {
+  setCatalog(null);
+  const lost = { movement: 'Deleted DB Press', count: 2, load: fixed(40), log: true };
+  const equipment = lineEquipment(lost);
+  assert.equal(equipment.kind, 'unit');
+  assert.equal(equipment.key, null);
+  assert.equal(equipment.one, ANY_UNIT.one);
+  assert.equal(equipmentIcon(lost), 'dumbbellPair');
+  assert.equal(canLogLoad(lost), true, 'it opens the standard weights, never a typed weight');
+  assert.equal(isBarbellLine(lost), false);
+  const both = standardWeights(null, [40]);
+  assert.equal(both.includes(18) && both.includes(15) && both.includes(40), true, 'both lists, as the server accepts');
+  assert.equal(lineEquipment({ movement: 'Deleted Squat', load: fixed(135) }), null, 'without a count it is plain');
+  assert.equal(lineEquipment({ label: 'DB Press', count: 2 }), null, 'free text never counts');
 });

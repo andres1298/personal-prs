@@ -4,7 +4,7 @@
 import { EQUIPMENT, equipmentOf, TARGET_UNITS } from './catalog.js';
 import { DEFAULT_PCT } from './plates.js';
 import { formatClock } from './timer-engine.js';
-import { DIVISIONS, itemName, ladderText, loadText, STANDARD_WEIGHTS, targetValueText } from './training.js';
+import { allowedWeights, DIVISIONS, itemName, ladderText, loadText, STANDARD_WEIGHTS, targetValueText } from './training.js';
 
 const seconds = (ms) => (ms < 60_000 ? `${ms / 1000}s` : formatClock(ms));
 
@@ -51,7 +51,8 @@ export function lineVolume(item, division = null) {
     const sets = item.sets > 1 ? `${item.sets}×` : '';
     const unit = TARGET_UNITS[target.unit]?.label ?? '';
     const value = division === 'WOMEN' && target.women ? target.women : target.value;
-    const women = DIVISIONS.includes(division) || !target.women ? null : `${sets}${targetValueText(target.women, target.unit)}`;
+    // The sets are said once, with the men's value: "3×2:00" over "/ 1:45".
+    const women = DIVISIONS.includes(division) || !target.women ? null : targetValueText(target.women, target.unit);
     return { num: `${sets}${targetValueText(value, target.unit)}`, unit, ...(women ? { women } : {}) };
   }
   const reps = repsText(item);
@@ -64,10 +65,20 @@ export const fitsColumn = (volume) => Boolean(volume) && isShortReps(volume.num)
 /** Whether the block's lines need the reps column: some line has reps (or a target) short enough for it. */
 export const hasRepsColumn = (block, division = null) => block.items.some((item) => fitsColumn(lineVolume(item, division)));
 
-/** The line's equipment ({ key, label, kind, icon… }), from its movement; null for free text. */
+/**
+ * Dumbbells or kettlebells the catalog no longer knows (a movement deleted after it was programmed, or
+ * not loaded yet): the line's count says it is one of them, so it still reads and logs like one.
+ */
+export const ANY_UNIT = { label: 'Mancuerna o kettlebell', kind: 'unit', icon: 'dumbbell', pair: 'dumbbellPair', one: 'unidad', many: 'unidades' };
+
+/**
+ * The line's equipment ({ key, label, kind, icon… }), from its movement; null for free text. A line
+ * with a count whose movement is unknown is dumbbells or kettlebells (key null, ANY_UNIT).
+ */
 export function lineEquipment(item) {
   const key = equipmentOf(item.movement ?? item.parts?.[0]?.movement);
-  return key ? { key, ...EQUIPMENT[key] } : null;
+  if (key) return { key, ...EQUIPMENT[key] };
+  return item.movement && item.count != null ? { key: null, ...ANY_UNIT } : null;
 }
 
 /** The glyph of the line's equipment: the pair for two dumbbells or kettlebells. */
@@ -98,7 +109,8 @@ export function divisionWeight(load, division) {
  * coach's (and one already logged) when they are not in it.
  */
 export function standardWeights(equipment, extra = []) {
-  const list = STANDARD_WEIGHTS[equipment] ?? [];
+  // Unknown equipment (key null) offers both lists, as the server accepts; a vest has none.
+  const list = equipment == null ? allowedWeights(null) : STANDARD_WEIGHTS[equipment] ?? [];
   return [...new Set([...list, ...extra.filter((weight) => weight > 0)])].sort((a, b) => a - b);
 }
 

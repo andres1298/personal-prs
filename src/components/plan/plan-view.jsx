@@ -175,7 +175,8 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
   // A logged weight that beats the athlete's record is offered as a new one; it is never saved silently.
   // Until the records arrive there is nothing to compare it with.
   async function offerRecord(item, result) {
-    if (!recordsReady || moveInfo(item.movement).type !== 'weight' || moveInfo(item.movement).tab == null) return;
+    // Only a barbell's weight is a lift's record: dumbbells and kettlebells are per unit, and a vest is not lifted.
+    if (!recordsReady || moveInfo(item.movement).type !== 'weight' || moveInfo(item.movement).tab == null || !isBarbellLine(item)) return;
     const candidate = recordCandidate(item, result, bestOf);
     const key = candidate && `${item.id}:${candidate.rm}:${candidate.value}`;
     if (!candidate || offered.current.has(key)) return;

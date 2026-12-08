@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import { blockStats, fitsColumn, isShortReps } from '../../lib/workout-view';
 import { TEMPLATES } from '../timer/timer-views';
 import Icon from '../ui/icon';
@@ -32,9 +32,7 @@ export function BlockHead({ block, letter, extra = [] }) {
 export function Reps({ text, className, place }) {
   if (!text || isShortReps(text) !== (place === 'column')) return null;
   // A ladder breaks between words only, never inside "3-2-1".
-  return <span className={`${className} display num`} data-place={place}>
-    {text.split(' ').map((word, index) => <span key={index} className="nowrap">{index > 0 && ' '}{word}</span>)}
-  </span>;
+  return <span className={`${className} display num`} data-place={place}><Words text={text} /></span>;
 }
 
 /**
@@ -51,9 +49,13 @@ export function Volume({ volume, className, place }) {
   </span>;
 }
 
-/** A movement's name that wraps only between words, never at a hyphen ("Step-overs"). */
+/**
+ * Text that wraps only between words, never at a hyphen ("Step-overs", "3-2-1"). The spaces stay
+ * outside the words, so the line can break there; a single word longer than the line (a pasted link)
+ * still breaks inside as a last resort instead of pushing the page sideways (see .word).
+ */
 export function Words({ text }) {
-  return String(text).split(' ').map((word, index) => <span key={index} className="nowrap">{index > 0 && ' '}{word}</span>);
+  return String(text).split(' ').map((word, index) => <Fragment key={index}>{index > 0 && ' '}<span className="word">{word}</span></Fragment>);
 }
 
 /**

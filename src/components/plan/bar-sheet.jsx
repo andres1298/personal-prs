@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { EQUIPMENT, moveInfo, parseValue } from '../../lib/catalog';
 import { ALL_PLATES, computeLoad } from '../../lib/plates';
-import { standardWeights, startExercise } from '../../lib/workout-view';
+import { ANY_UNIT, standardWeights, startExercise } from '../../lib/workout-view';
 import { LoadPanel, WeightCard } from '../execute/execute-view';
 import Icon from '../ui/icon';
 import Sheet from '../ui/sheet';
@@ -77,7 +77,8 @@ function WeightSheetBody({ request, onUse, onClose }) {
  * No typing and no small steps: the athlete taps what they used. The weight is per unit.
  */
 function UnitWeightSheetBody({ request, onUse, onClose }) {
-  const equipment = EQUIPMENT[request.equipment];
+  // A movement the catalog no longer knows is still dumbbells or kettlebells (both lists).
+  const equipment = request.equipment ? EQUIPMENT[request.equipment] : ANY_UNIT;
   const coach = request.coach ?? [];
   const list = standardWeights(request.equipment, [...coach, request.weight]);
   const [chosen, setChosen] = useState(request.weight > 0 ? request.weight : null);
