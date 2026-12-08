@@ -1,27 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { bestRecord, formatValue, moveInfo, parseValue, today } from '../../lib/catalog';
+import { bestRecord, moveInfo, parseValue, today } from '../../lib/catalog';
 import { addDays, itemName, loadText, recordCandidate, resolveLoad, weekDays, weekStart } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
 import Skeleton, { Loading } from '../ui/skeleton';
 import { BellButton, NoticeSheet } from '../notifications';
 import { useTimer } from '../timer/timer-provider';
-import { formatClock } from '../../lib/timer-engine';
 import { TEMPLATES } from '../timer/timer-views';
 import BarSheet from './bar-sheet';
+import BlockScore from './block-score';
 import { BlockHead, Reps } from './block-stats';
 import { hasRepsColumn, isBarbellLine, repsText } from '../../lib/workout-view';
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-const SCORE_FIELDS = {
-  time: { label: 'Tu tiempo', placeholder: 'mm:ss', inputMode: 'numeric' },
-  reps: { label: 'Tus reps', placeholder: 'reps', inputMode: 'numeric' },
-  calories: { label: 'Tus calorías', placeholder: 'cal', inputMode: 'numeric' },
-  distance: { label: 'Tus metros', placeholder: 'm', inputMode: 'numeric' },
-  weight: { label: 'Tu peso', placeholder: 'lb', inputMode: 'decimal' },
-};
 /**
  * One color per block, taken from what it is: its timer's (AMRAP green, EMOM cyan…) when it has
  * one, otherwise its first movement's family (Squats pink, Cleans blue…), and neutral for text.
@@ -157,6 +150,7 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
   const bestOf = (movement, rm) => bestRecord(records, movement, rm)?.value ?? null;
   const done = Boolean(session.completedAt);
 
+  // Resolves true once the server kept `next`.
   async function persist(next, changedItem) {
     const previous = results;
     setResults(next);
@@ -166,9 +160,10 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
       // What is on screen is what is saved: a failed save puts the last saved values back.
       setResults((current) => (current === next ? previous : current));
       await alert({ title: 'No se pudo guardar', message: err.message });
-      return;
+      return false;
     }
     if (changedItem) offerRecord(changedItem, next.items[changedItem.id]);
+    return true;
   }
 
   // A logged weight that beats the athlete's record is offered as a new one; it is never saved silently.
@@ -202,7 +197,7 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
   const setScore = (block, score) => {
     const blocks = { ...results.blocks };
     if (score == null) delete blocks[block.id]; else blocks[block.id] = score;
-    persist({ ...results, blocks });
+    return persist({ ...results, blocks });
   };
   async function toggleDone() {
     setSaving(true);
@@ -227,14 +222,12 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
   </article>;
 }
 
-const SCORE_ACTIONS = { time: 'Anotar tiempo', rounds: 'Anotar rondas', reps: 'Anotar reps', calories: 'Anotar calorías', distance: 'Anotar metros', weight: 'Anotar peso' };
-
-// One block of the session: its kind and pills, then the lines, then one row of big buttons. The log
-// fields stay folded until asked for, or once something is logged.
+// One block of the session: its kind and pills, then the lines, then one row of big buttons, then
+// the block's result. The lines' log fields stay folded until asked for, or once something is logged.
 function PlanBlock({ block, index, content, results, bestOf, recordsReady, division, onItemChange, onScoreChange, onBar, onAddRecord }) {
   const letter = String.fromCharCode(65 + index);
-  const loggable = block.items.some((item) => item.log) || block.score !== 'none';
-  const logged = results.blocks[block.id] != null || block.items.some((item) => item.log && results.items[item.id]);
+  const loggable = block.items.some((item) => item.log);
+  const logged = block.items.some((item) => item.log && results.items[item.id]);
   const [logging, setLogging] = useState(logged);
   const open = loggable && logging;
   const repsColumn = hasRepsColumn(block);
@@ -243,14 +236,14 @@ function PlanBlock({ block, index, content, results, bestOf, recordsReady, divis
     {block.notes && <p className="plan-notes">{block.notes}</p>}
     {block.items.map((item) => <PlanItem key={item.id} item={item} content={content} results={results} bestOf={bestOf} recordsReady={recordsReady} division={division} logging={open} repsColumn={repsColumn}
       onChange={(patch) => onItemChange(item, patch)} onBar={(request) => onBar({ ...request, color: blockColor(block) })} onAddRecord={onAddRecord} />)}
-    {open && block.score !== 'none' && <ScoreField type={block.score} score={results.blocks[block.id]}
-      cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onChange={(score) => onScoreChange(block, score)} />}
     {(block.timer || loggable) && <div className="plan-block-foot">
       {block.timer && <StartTimer config={block.timer} />}
       {loggable && <button type="button" className="plan-action" aria-expanded={open} onClick={() => setLogging(!open)}>
-        <Icon name={open ? 'chevronDown' : 'pencil'} weight={2.4} />{open ? 'Ocultar' : SCORE_ACTIONS[block.score] ?? 'Registrar'}
+        <Icon name={open ? 'chevronDown' : 'pencil'} weight={2.4} />{open ? 'Ocultar' : 'Registrar'}
       </button>}
     </div>}
+    {block.score !== 'none' && <BlockScore type={block.score} score={results.blocks[block.id]}
+      cap={block.timer?.type === 'fortime' ? block.timer.cap : null} onSave={(score) => onScoreChange(block, score)} />}
   </section>;
 }
 
@@ -304,7 +297,7 @@ function PlanItem({ item, content, results, bestOf, recordsReady, division, logg
 }
 
 // Saves on blur, so typing never triggers a request per key. An empty field clears the value.
-function LogField({ label, unit, inputMode, value, parse, format = fieldText, allowZero = false, onChange }) {
+function LogField({ label, unit, inputMode, value, parse, format = fieldText, onChange }) {
   const [text, setText] = useState(format(value));
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setText(format(value)); }, [value, format]);
@@ -312,7 +305,7 @@ function LogField({ label, unit, inputMode, value, parse, format = fieldText, al
     const clean = text.trim();
     if (!clean) { setInvalid(false); if (value != null) onChange(null); return; }
     const parsed = parse(clean);
-    if (!(parsed > 0 || (allowZero && parsed === 0))) { setInvalid(true); return; }
+    if (!(parsed > 0)) { setInvalid(true); return; }
     setInvalid(false);
     if (parsed !== value) onChange(parsed);
   }
@@ -322,86 +315,6 @@ function LogField({ label, unit, inputMode, value, parse, format = fieldText, al
       onChange={(event) => setText(event.target.value)} onBlur={commit}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
   </label>;
-}
-
-const formatTime = (value) => (value == null ? '' : formatValue(value, 'time'));
-const splitTime = (value) => (value == null ? { min: '', sec: '' } : { min: String(Math.floor(value / 60)), sec: String(Math.round(value % 60)).padStart(2, '0') });
-
-/**
- * A time as minutes and seconds in two boxes, so the phone's number pad is enough: no ':' to find
- * and no sum in seconds. Saved in seconds once focus leaves both boxes. A time over the coach's cap
- * (ms) is saved only after the athlete confirms it, since it usually means a typo.
- */
-function TimeField({ label, value, cap, onChange }) {
-  const alert = useAlert();
-  const [text, setText] = useState(() => splitTime(value));
-  const [invalid, setInvalid] = useState(false);
-  const group = useRef(null);
-  const seconds = useRef(null);
-  useEffect(() => { setText(splitTime(value)); }, [value]);
-  const revert = () => { setText(splitTime(value)); setInvalid(false); };
-
-  async function commit() {
-    const min = text.min.trim();
-    const sec = text.sec.trim();
-    if (!min && !sec) { setInvalid(false); if (value != null) onChange(null); return; }
-    if (!/^\d{0,3}$/.test(min) || !/^\d{0,2}$/.test(sec) || Number(sec || 0) > 59) { setInvalid(true); return; }
-    const total = Number(min || 0) * 60 + Number(sec || 0);
-    if (!(total > 0)) { setInvalid(true); return; }
-    setInvalid(false);
-    setText(splitTime(total));
-    if (total === value) return;
-    if (cap && total * 1000 > cap) {
-      const keep = await alert({
-        title: 'Terminaste fuera del tiempo límite',
-        message: `Registraste ${formatTime(total)} y el límite del coach era ${formatClock(cap)}. ¿Quieres guardarlo así?`,
-        actions: [{ label: 'Corregir', role: 'cancel' }, { label: 'Guardar así', value: true }],
-      });
-      if (!keep) { revert(); return; }
-    }
-    onChange(total);
-  }
-  // Moving from minutes to seconds is one edit, not two saves.
-  const leave = (event) => { if (!group.current?.contains(event.relatedTarget)) commit(); };
-  const digits = (key, max) => (event) => setText((current) => ({ ...current, [key]: event.target.value.replace(/\D/g, '').slice(0, max) }));
-  const enter = (event) => { if (event.key === 'Enter') event.currentTarget.blur(); };
-
-  return <div className="log-field time-field" ref={group} onBlur={leave} aria-invalid={invalid}>
-    <span>{label}</span>
-    <span className="time-inputs">
-      <input inputMode="numeric" aria-label="Minutos" placeholder="min" value={text.min} enterKeyHint="next"
-        onChange={digits('min', 3)} onKeyDown={(event) => { if (event.key === 'Enter') seconds.current?.focus(); }} />
-      <b aria-hidden="true">:</b>
-      <input ref={seconds} inputMode="numeric" aria-label="Segundos" placeholder="seg" value={text.sec} enterKeyHint="done"
-        onChange={digits('sec', 2)} onKeyDown={enter} />
-    </span>
-    {cap ? <small className="time-cap">Límite {formatClock(cap)}</small> : null}
-  </div>;
-}
-
-// Full rounds and the extra reps of the unfinished one, saved together; either one may be zero.
-function RoundsField({ score, onChange }) {
-  const set = (rounds, reps) => onChange(rounds || reps ? { value: rounds, reps } : null);
-  const parse = (max) => (text) => (/^\d+$/.test(text) && Number(text) <= max ? Number(text) : NaN);
-  return <div className="plan-log score">
-    <LogField label="Rondas" unit="0" inputMode="numeric" allowZero value={score?.value} parse={parse(999)}
-      onChange={(rounds) => set(rounds ?? 0, score?.reps ?? 0)} />
-    <LogField label="+ Reps" unit="0" inputMode="numeric" allowZero value={score?.reps} parse={parse(9999)}
-      onChange={(reps) => set(score?.value ?? 0, reps ?? 0)} />
-  </div>;
-}
-
-function ScoreField({ type, score, cap, onChange }) {
-  if (type === 'rounds') return <RoundsField score={score} onChange={onChange} />;
-  const field = SCORE_FIELDS[type];
-  const change = (value) => onChange(value == null ? null : { value });
-  if (type === 'time') return <div className="plan-log score"><TimeField label={field.label} value={score?.value} cap={cap} onChange={change} /></div>;
-  // Calories and meters are whole numbers; the meters of a long row or run take up to six digits.
-  const parse = (text) => (type === 'calories' || type === 'distance'
-    ? (/^\d{1,6}$/.test(text) && Number(text) <= 360000 ? Number(text) : NaN) : parseValue(text, type));
-  return <div className="plan-log score">
-    <LogField label={field.label} unit={field.placeholder} inputMode={field.inputMode} value={score?.value} parse={parse} onChange={change} />
-  </div>;
 }
 
 function Thread({ session, plan, userId, active, focus }) {

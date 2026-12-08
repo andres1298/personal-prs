@@ -1125,7 +1125,6 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 button.plan-missing { min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .plan-missing svg { flex: none; width: 14px; height: 14px; }
 .plan-log { display: flex; gap: 8px; margin-top: 10px; }
-.plan-log.score { margin: 0; padding: 10px 0; box-shadow: inset 0 1px 0 var(--line); }
 .log-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--bg); font-size: 14px; font-weight: 800; }
 .log-field span { flex: none; color: var(--ink2); }
 .log-field input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 18px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
@@ -1138,6 +1137,38 @@ button.plan-missing { min-height: 44px; color: var(--ink); text-decoration: unde
 .time-field .time-inputs b { color: var(--ink2); font-size: 18px; }
 .time-field[aria-invalid="true"] input { color: var(--danger); }
 .time-field .time-cap { flex-basis: 100%; padding-bottom: 8px; color: var(--ink3); font-size: 12px; font-weight: 700; text-align: right; }
+/* The block's result: an "Agregar …" button, then its field with Guardar, then the saved value as a card. */
+.plan-score { padding: 10px 0; }
+.plan-block-foot + .plan-score { padding-top: 0; }
+.score-add { width: 100%; background: color-mix(in srgb, var(--b) 12%, var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--b) 45%, transparent); }
+.score-add svg { color: var(--b); }
+.score-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--b) 12%, var(--surface)); }
+.score-fields { display: flex; gap: 8px; }
+.score-field { min-height: 56px; }
+.score-field input { height: 52px; font-size: 24px; }
+.score-field.time-field .time-inputs input { width: 2.6em; height: 44px; font-size: 22px; }
+.score-unit { flex: none; color: var(--ink2); font-size: 15px; font-weight: 800; }
+.score-error { margin: 0; color: var(--danger); font-size: 14px; font-weight: 700; }
+.score-form-actions { display: flex; gap: 8px; }
+.score-form-actions .plan-action:disabled { opacity: .5; }
+.score-remove { display: inline-flex; align-items: center; justify-self: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--danger); font-size: 14px; font-weight: 800; }
+.score-remove svg { width: 14px; height: 14px; }
+.score-card {
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 14px; text-align: left;
+  background: color-mix(in srgb, var(--b) 16%, var(--surface)); color: var(--ink); transition: transform .2s var(--ease);
+}
+.score-card:active { transform: scale(.98); }
+.score-check { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--b); color: var(--block-ink); }
+.score-check svg { width: 16px; height: 16px; }
+.score-card-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.score-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.score-card-text small { color: var(--ink2); font-size: 13px; font-weight: 800; }
+.score-card-text b { font-size: 24px; line-height: 1.1; text-transform: none; overflow-wrap: anywhere; }
+.score-card-side { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); font-size: 13px; font-weight: 800; }
+.score-card-side svg { width: 15px; height: 15px; }
+.score-card-side.saved { color: var(--ink); }
+.score-card-side.saved svg { color: var(--b); }
+.score-card[data-notice="true"] { box-shadow: inset 0 0 0 2px var(--b); }
 .filled-button.plan-done { margin: 4px 0 18px; }
 .filled-button.plan-done[data-done="true"] { background: var(--b-green); color: var(--block-ink); }
 .thread { display: grid; gap: 8px; scroll-margin-top: 16px; }
