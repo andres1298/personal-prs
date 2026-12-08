@@ -98,10 +98,10 @@
 .agenda-block li b { overflow-wrap: normal; hyphens: none; }
 .agenda-block li .name-eq svg { width: 22px; height: 22px; }
 .load-stack { display: inline-grid; justify-items: end; gap: 4px; white-space: nowrap; }
-.load-stack svg { width: 22px; height: 22px; color: var(--b); }
+.load-stack svg { width: 22px; height: 22px; color: var(--glyph); }
 .load-stack .x { color: var(--ink2); }
-.log-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-weight: 700; }
-.log-note svg { width: 13px; height: 13px; color: var(--b); }
+.log-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-weight: 700; white-space: normal; overflow-wrap: normal; }
+.log-note svg { width: 13px; height: 13px; color: var(--glyph); }
 .agenda-empty { margin: 0; padding: 44px 16px; border-radius: 22px; background: var(--surface); color: var(--ink2); font-weight: 700; text-align: center; }
 
 .calendar { --b: var(--b-blue); display: grid; gap: 8px; }
@@ -251,7 +251,7 @@
 .format-error { color: var(--danger); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
 
 /* ---------- Lines: one row each, like the whiteboard ---------- */
-.line-columns, .line-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 212px 32px 32px; align-items: center; gap: 5px; }
+.line-columns, .line-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 248px 32px 32px; align-items: center; gap: 5px; }
 .line-columns { padding: 0 6px; margin-bottom: -3px; color: var(--ink2); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .line-columns span:last-child { grid-column: 3 / -1; }
 .line { border-radius: 12px; background: var(--bg); }
@@ -295,19 +295,25 @@
 /* Equipment from the movement (issue #139): its glyph in the name, 1× / 2× for dumbbells and kettlebells,
    and a machine's target in place of the reps. */
 .line-move[data-icon="true"] input { padding-left: 38px; }
-.line-move-eq { position: absolute; left: 9px; top: 50%; width: 22px; height: 22px; margin-top: -11px; color: var(--b); pointer-events: none; }
+.line-move-eq { position: absolute; left: 9px; top: 50%; width: 22px; height: 22px; margin-top: -11px; color: var(--glyph); pointer-events: none; }
 .line-row[data-machine="true"] > .line-move { grid-column: 1 / 3; }
 .count-seg { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface); }
-.count-seg button { min-width: 28px; min-height: 32px; padding: 0 5px; border-radius: 7px; color: var(--ink2); font-size: 13px; font-weight: 900; text-align: center; }
+.count-seg button { min-width: 44px; min-height: 44px; padding: 0 5px; border-radius: 7px; color: var(--ink2); font-size: 14px; font-weight: 900; text-align: center; }
 .count-seg button[aria-checked="true"] { background: var(--inverse); color: var(--inverse-ink); }
 .meta-tag { flex: none; padding: 0 2px; color: var(--ink2); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 span.line-unit { display: inline-grid; place-items: center; }
 span.line-unit:hover { background: none; color: var(--ink2); }
-.line-unit.cycle { width: auto; min-width: 36px; padding: 0 4px; background: color-mix(in srgb, var(--b) 18%, transparent); color: var(--ink); }
+.line-unit.cycle { width: auto; min-width: 44px; min-height: 44px; padding: 0 6px; background: color-mix(in srgb, var(--b) 18%, transparent); color: var(--ink); }
+/* Dumbbell weights and machine targets are short numbers ("22.5", "1000"): narrower padding keeps them whole. */
+.line-load[data-kind="unit"] input, .line-load[data-kind="machine"] input { flex: 1 1 0; width: auto; min-width: 0; padding: 0 4px; }
+.line-load[data-kind="machine"] { flex-wrap: wrap; }
+.line-load input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); color: var(--danger); }
+.target-hint { flex: 1 0 100%; padding: 0 2px; color: var(--ink2); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.target-hint[data-warn="true"] { color: var(--danger); }
 .from-move { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 800; }
-.from-move svg { width: 24px; height: 24px; color: var(--b); }
+.from-move svg { width: 24px; height: 24px; color: var(--glyph); }
 .from-move small { color: var(--ink2); font-size: 12px; font-weight: 600; }
-.count-choice button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; }
+.count-choice button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; }
 .count-choice svg { width: 22px; height: 22px; }
 .line-meta { margin: -2px 0 0; padding: 0 10px 8px; color: var(--ink2); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .line-meta b { color: var(--ink); font-weight: 800; }
@@ -678,4 +684,10 @@ span.line-unit:hover { background: none; color: var(--ink2); }
   .line-row > .line-load { grid-column: 1 / 3; }
   .line-row > .icon-button { width: 36px; height: 36px; }
   .line-row[data-machine="true"] > .line-move { grid-column: 1 / -1; }
+  /* 1× / 2× go on their own line above the two weights, and a target drops its "Meta" tag (the unit
+     button says it), so "22.5" and "1000" stay whole beside the line's tools. */
+  .line-load[data-kind="unit"] { flex-wrap: wrap; }
+  .line-load[data-kind="unit"] .count-seg { flex: 1 0 100%; }
+  .line-load[data-kind="unit"] .count-seg button { flex: 1; }
+  .line-load[data-kind="machine"] .meta-tag { display: none; }
 }

@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EQUIPMENT, moveInfo, TARGET_UNIT_KEYS, TARGET_UNITS } from '../../lib/catalog';
-import { BASE_RMS, complexLabel, itemName, LIMITS, TARGET_LIMITS, targetValueText } from '../../lib/training';
+import { moveInfo, TARGET_UNIT_KEYS, TARGET_UNITS } from '../../lib/catalog';
+import { BASE_RMS, complexLabel, itemName, LIMITS, targetValueText } from '../../lib/training';
+import { movementPatch, NO_LOAD, parseTarget, targetFits, targetHint } from '../../lib/line-editing';
 import { equipmentIcon, lineEquipment } from '../../lib/workout-view';
 import { Switch } from '../ui/controls';
 import Icon from '../ui/icon';
 
-const NO_LOAD = { type: 'none', value: null, base: null };
 const NO_TARGET = { unit: 'cal', value: null, women: null };
 const PERCENT_STEPS = [50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const numberOrNull = (text) => (text.trim() === '' || !Number.isFinite(Number(text.replace(',', '.'))) ? null : Number(text.replace(',', '.')));
@@ -149,73 +149,43 @@ function UnitLoadInput({ item, equipment, onChange }) {
   </div>;
 }
 
-/** "2:00" or a number of minutes ("2") as seconds; null while it is not a time yet. */
-function parseTargetTime(text) {
-  const clean = text.trim();
-  const match = clean.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
-  if (!match || (match[2] != null && Number(match[2]) > 59)) return null;
-  return Number(match[1]) * 60 + Number(match[2] ?? 0);
-}
-
-/** One target value: digits for calories and meters, m:ss for a time. Kept as typed while focused. */
-function TargetField({ value, unit, placeholder, label, onChange }) {
+/** One target value: digits for calories and meters, m:ss for a time. Kept as typed while focused or wrong. */
+function TargetField({ value, unit, placeholder, label, invalid, onChange, onTyping }) {
   const format = (current) => (current == null ? '' : targetValueText(current, unit));
   const [text, setText] = useState(format(value));
   const [focused, setFocused] = useState(false);
-  useEffect(() => { if (!focused) setText(value == null ? '' : targetValueText(value, unit)); }, [value, unit, focused]);
-  const time = unit === 'time';
+  useEffect(() => { if (!focused && !Number.isNaN(value)) setText(value == null ? '' : targetValueText(value, unit)); }, [value, unit, focused]);
   function type(next) {
-    const clean = time ? next.replace(/[^\d:]/g, '').slice(0, 5) : next.replace(/\D/g, '').slice(0, 5);
+    const clean = next.slice(0, 6);
     setText(clean);
-    onChange(clean === '' ? null : time ? parseTargetTime(clean) : Number(clean));
+    onTyping(clean);
+    onChange(parseTarget(clean, unit));
   }
-  return <input inputMode={time ? 'text' : 'numeric'} value={text} placeholder={placeholder} aria-label={label}
-    onChange={(event) => type(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
+  return <input inputMode={unit === 'time' ? 'text' : 'numeric'} value={text} placeholder={placeholder} aria-label={label} aria-invalid={invalid}
+    onChange={(event) => type(event.target.value)} onFocus={() => { setFocused(true); onTyping(text); }} onBlur={() => { setFocused(false); onTyping(null); }} />;
 }
 
 /** A machine's target for men / women and its unit, which cycles cal → m → tiempo. It is the line's reps. */
 function TargetInput({ item, onChange }) {
   const target = item.target ?? NO_TARGET;
+  const [focus, setFocus] = useState(null);
   const set = (patch) => onChange({ target: { ...target, ...patch } });
   const next = TARGET_UNIT_KEYS[(TARGET_UNIT_KEYS.indexOf(target.unit) + 1) % TARGET_UNIT_KEYS.length];
   const time = target.unit === 'time';
   const long = TARGET_UNITS[target.unit].long.toLowerCase();
+  const hint = targetHint(target, focus);
+  const wrong = (field) => target[field] != null && !(field === focus?.field && Number.isNaN(target[field])) && !targetFits(target[field], target.unit);
   return <div className="line-load" data-kind="machine">
     <span className="meta-tag" aria-hidden="true">Meta</span>
-    <TargetField value={target.value} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicos'} label={`Meta de chicos en ${long} (o de todos, si chicas queda vacío)`} onChange={(value) => set({ value })} />
+    <TargetField value={target.value} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicos'} label={`Meta de chicos en ${long} (o de todos, si chicas queda vacío)`}
+      invalid={wrong('value')} onChange={(value) => set({ value })} onTyping={(text) => setFocus(text == null ? null : { field: 'value', text })} />
     <span aria-hidden="true">/</span>
-    <TargetField value={target.women} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicas'} label={`Meta de chicas en ${long} (vacío: la misma de chicos)`} onChange={(women) => set({ women })} />
+    <TargetField value={target.women} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicas'} label={`Meta de chicas en ${long} (vacío: la misma de chicos)`}
+      invalid={wrong('women')} onChange={(women) => set({ women })} onTyping={(text) => setFocus(text == null ? null : { field: 'women', text })} />
     <button type="button" className="line-unit cycle" title="Cambiar la unidad: cal, m o tiempo" aria-label={`Meta en ${long}. Cambiar a ${TARGET_UNITS[next].long.toLowerCase()}`}
       onClick={() => set({ unit: next, value: null, women: null })}>{TARGET_UNITS[target.unit].label || 'm:ss'}</button>
+    {hint && <small className="target-hint" data-warn={hint.warn} role={hint.warn ? 'alert' : 'status'}>{hint.text}</small>}
   </div>;
-}
-
-/** What a newly picked movement brings to its line: its dumbbells or its machine target, and no load it cannot take. */
-function movementPatch(item, movement, timed) {
-  const info = movement ? moveInfo(movement) : null;
-  const kind = info ? EQUIPMENT[info.equipment]?.kind ?? null : null;
-  const changed = movement !== item.movement;
-  const patch = { count: undefined, target: undefined };
-  const loadless = item.load.type === 'percent' || item.load.type === 'max';
-  if (kind === 'unit') {
-    patch.count = changed || item.count == null ? info.defaultCount : item.count;
-    if (loadless) patch.load = NO_LOAD;
-  } else if (kind === 'vest') {
-    if (loadless) patch.load = NO_LOAD;
-  } else if (kind === 'machine') {
-    const unit = info.defaultTarget ?? 'cal';
-    const [min, max] = TARGET_LIMITS[unit];
-    // Reps typed before the machine ("1000", then Row) become its target.
-    const typed = /^\d+$/.test(item.reps.trim()) && unit !== 'time' ? Number(item.reps) : null;
-    patch.target = !changed && item.target ? item.target : { unit, value: typed >= min && typed <= max ? typed : null, women: null };
-    patch.reps = '';
-    patch.load = NO_LOAD;
-  } else if (kind === 'none' || (info && info.type !== 'weight')) {
-    patch.load = NO_LOAD;
-  }
-  // A barbell lift in a block without a running clock is logged; anything else starts unlogged.
-  if (movement && changed) patch.log = (kind === 'barbell' || (kind == null && info?.type === 'weight')) && !timed;
-  return patch;
 }
 
 /**
@@ -413,9 +383,10 @@ function LineOptions({ item, equipment, earlier, weightNames, preview, usesWeigh
           <button type="button" aria-label="Una serie más" disabled={item.sets >= 99} onClick={() => onChange({ sets: (item.sets ?? 1) + 1 })}><Icon name="plus" weight={2.8} /></button>
         </div>
       </OptionRow>
-      <OptionRow title="Anota peso y reps" help="Si está activo, el atleta escribe el peso y las repeticiones que hizo en esta línea y los ves en Resultados. Apagado, la línea es solo informativa. Con «Máximo del día» siempre se anota.">
+      {/* A machine's target is the whole line: there is no weight to log. */}
+      {equipment?.kind !== 'machine' && <OptionRow title="Anota peso y reps" help="Si está activo, el atleta escribe el peso y las repeticiones que hizo en esta línea y los ves en Resultados. Apagado, la línea es solo informativa. Con «Máximo del día» siempre se anota.">
         <Switch checked={logged} disabled={load.type === 'max'} label="El atleta anota peso y reps" onChange={(log) => onChange({ log })} />
-      </OptionRow>
+      </OptionRow>}
       <OptionRow title="Nota" wide help="Detalles para el atleta en esta línea: tempo, variante, RPE…">
         <input className="line-input" value={item.notes} maxLength={LIMITS.notes} placeholder="p. ej. «3 s en el negativo» o «con liga»" aria-label="Nota de la línea"
           onChange={(event) => onChange({ notes: event.target.value })} />

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { bestRecord, moveInfo } from '../../lib/catalog';
 import {
-  allItems, formatScore, itemName, ladderText, LIMITS, newBlock, newItem, resolveLoad, TARGET_LIMITS, targetValueText, volumeText,
+  allItems, formatScore, itemName, itemResultText, ladderText, LIMITS, newBlock, newItem, resolveLoad, TARGET_LIMITS, targetValueText, volumeText,
 } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import { SegmentedControl } from '../ui/controls';
@@ -12,6 +12,7 @@ import LineEditor, { Choice } from './line-editor';
 import { blockColor, PlanPreview } from '../plan/plan-view';
 import BlockFormat, { commonValue, formatOf, TIMED } from './block-format';
 import NewMovementSheet from '../movements/new-movement-sheet';
+import { targetFits } from '../../lib/line-editing';
 
 const SCORE_OPTIONS = [{ value: 'none', label: 'Nada' }, { value: 'time', label: 'Tiempo' }, { value: 'rounds', label: 'Rondas + reps' }, { value: 'reps', label: 'Repeticiones' }, { value: 'calories', label: 'Calorías' }, { value: 'distance', label: 'Metros' }, { value: 'weight', label: 'Peso' }];
 const letter = (index) => String.fromCharCode(65 + index);
@@ -106,7 +107,9 @@ export default function SessionEditor({ date, session, targetName, group, athlet
         .map((item) => (item.parts ? { ...item, parts: item.parts.filter((part) => part.movement) } : item))
         .map((item) => (['weight', 'percent'].includes(item.load.type) && !(item.load.value > 0) && !(item.load.women > 0)
           ? { ...item, load: { type: 'none', value: null, base: null } } : item))
-        .map((item) => (item.target && item.target.value == null && item.target.women == null ? { ...item, target: undefined } : item)),
+        .map((item) => (item.target && item.target.value == null && item.target.women == null ? { ...item, target: undefined } : item))
+        // Free text keeps a movement's count or target only while its name is being retyped.
+        .map((item) => (!item.movement && (item.count != null || item.target) ? { ...item, count: undefined, target: undefined } : item)),
     })) };
     const items = content.blocks.flatMap((block) => block.items);
     const targetless = items.find((item) => item.target && item.target.value == null);
@@ -115,12 +118,12 @@ export default function SessionEditor({ date, session, targetName, group, athlet
       return;
     }
     const outside = items.find((item) => item.target && [item.target.value, item.target.women].some((value) => value != null
-      && !(value >= TARGET_LIMITS[item.target.unit][0] && value <= TARGET_LIMITS[item.target.unit][1])));
+      && !targetFits(value, item.target.unit)));
     if (outside) {
       const [min, max] = TARGET_LIMITS[outside.target.unit];
-      const range = outside.target.unit === 'time' ? `entre ${targetValueText(min, 'time')} y ${targetValueText(max, 'time')}`
-        : `entre ${min} y ${max} ${outside.target.unit === 'cal' ? 'cal' : 'm'}`;
-      await alert({ title: 'Revisa la meta', message: `La meta de «${itemName(outside)}» debe estar ${range}.` });
+      const range = outside.target.unit === 'time' ? `un tiempo en m:ss entre ${targetValueText(min, 'time')} y ${targetValueText(max, 'time')}`
+        : `un número entero entre ${min} y ${max} ${outside.target.unit === 'cal' ? 'cal' : 'm'}`;
+      await alert({ title: 'Revisa la meta', message: `La meta de «${itemName(outside)}» debe ser ${range}.` });
       return;
     }
     const incomplete = content.blocks.flatMap((block) => block.items).find((item) => item.load.type === 'weight' && !(item.load.value > 0));
@@ -311,11 +314,17 @@ export default function SessionEditor({ date, session, targetName, group, athlet
 /** A just-created movement's fields on its line, before the catalog has reloaded: its count or its target. */
 function newMovementFields(movement, item) {
   const fixedOnly = item && (item.load.type === 'percent' || item.load.type === 'max') ? { load: { type: 'none', value: null, base: null } } : {};
-  if (movement.equipment === 'dumbbell' || movement.equipment === 'kettlebell') return { count: movement.defaultCount ?? 1, ...fixedOnly };
+  // The free text's plain weight was not per dumbbell: the coach writes it again.
+  if (movement.equipment === 'dumbbell' || movement.equipment === 'kettlebell') {
+    return { count: movement.defaultCount ?? 1, ...(item?.load.type === 'weight' ? { load: { type: 'none', value: null, base: null } } : fixedOnly) };
+  }
   if (movement.equipment === 'vest') return fixedOnly;
   if (movement.equipment === 'none') return { load: { type: 'none', value: null, base: null } };
   if (['row', 'ski', 'bike', 'airbike'].includes(movement.equipment)) {
-    return { target: { unit: movement.defaultTarget ?? 'cal', value: null, women: null }, reps: '', load: { type: 'none', value: null, base: null } };
+    const unit = movement.defaultTarget ?? 'cal';
+    const reps = item?.reps.trim() ?? '';
+    const value = /^\d+$/.test(reps) ? Number(reps) * (unit === 'time' ? 60 : 1) : null;
+    return { target: { unit, value, women: null }, reps: '', load: { type: 'none', value: null, base: null }, log: false };
   }
   return {};
 }
@@ -384,7 +393,7 @@ function Results({ sessionId, content, focusAthleteId, api }) {
         const result = athlete.results.items[item.id];
         return <p className="result-line" key={item.id}>
           <span>{itemName(item)} <small>{volumeText(item)}</small></span>
-          <b className="num">{[result.weight != null && `${result.weight} lb`, result.reps != null && `${result.reps} reps`].filter(Boolean).join(' × ')}</b>
+          <b className="num">{itemResultText(item, result)}</b>
         </p>;
       })}
       {scores.map((block) => <p className="result-line" key={block.id}>

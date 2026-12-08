@@ -264,7 +264,7 @@ function SessionPanel({ index, stats: lookup, athletes, today, from, deps }) {
       {stats.rows.map((row, rowAt) => <article key={row.athlete.id} className="board-row" data-state={row.completedAt ? 'done' : row.started ? 'partial' : 'missed'} style={{ '--i': rowAt }}>
         <header><b>{row.athlete.name}</b><span>{row.completedAt ? 'Completó' : row.started ? 'Empezó' : 'No la hizo'}</span></header>
         {row.lines.map((line, lineAt) => <p key={lineAt}><span>{line.name}</span>
-          <b className="num">{[line.weight != null && `${line.weight} lb`, line.reps != null && `${line.reps} reps`].filter(Boolean).join(' × ')}</b></p>)}
+          <b className="num">{line.text}</b></p>)}
         {row.scores.map((score, scoreAt) => <p key={`s${scoreAt}`}><span>{score.name}</span><b className="num">{formatScore(score, score.type)}</b></p>)}
       </article>)}
     </div>

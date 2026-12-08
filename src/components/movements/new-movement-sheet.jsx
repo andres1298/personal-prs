@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  CATALOG_TABS, CUSTOM_GROUP, EQUIPMENT, EQUIPMENT_KEYS, RECORD_TABS, TAB_CATEGORIES, TARGET_UNIT_KEYS, TARGET_UNITS, getCatalog,
+  CATALOG_TABS, CUSTOM_GROUP, EQUIPMENT, EQUIPMENT_KEYS, LIFT_EQUIPMENT, RECORD_TABS, TAB_CATEGORIES, TARGET_UNIT_KEYS, TARGET_UNITS, getCatalog,
 } from '../../lib/catalog';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
@@ -20,7 +20,8 @@ const TAB_HINTS = {
   WOD: 'Solo para programar, sin récord. Aparece en el editor del coach y en el plan del atleta, no en Execute, la carga rápida ni Récords.',
 };
 // The equipment a section suggests; the coach can pick any other.
-const TAB_EQUIPMENT = { Lift: 'barbell', Cardio: 'row', Benchmarks: 'none', Gymnastics: 'none' };
+// What a section starts with. Cardio is not always a machine (a run), so it starts without equipment.
+const TAB_EQUIPMENT = { Lift: 'barbell', Cardio: 'none', Benchmarks: 'none', Gymnastics: 'none' };
 const EQUIPMENT_HINTS = {
   barbell: 'Como siempre: lb o % de un PR y la calculadora de discos.',
   vest: 'Escribes el peso del chaleco en cada línea; el atleta lo ve fijo.',
@@ -149,8 +150,8 @@ function EquipmentPicker({ equipment, lift, count, unit, onEquipment, onCount, o
   return <>
     <h3 className="list-header">Implemento</h3>
     <div className="eq-grid form-group" role="radiogroup" aria-label="Implemento">
-      {/* A lift is always loaded, so it cannot be without equipment. */}
-      {EQUIPMENT_KEYS.filter((key) => !(lift && key === 'none')).map((key) => <button type="button" key={key} role="radio" aria-checked={key === equipment} onClick={() => onEquipment(key)}>
+      {/* A lift's record is a weight: it is always loaded and never a machine. */}
+      {EQUIPMENT_KEYS.filter((key) => !lift || LIFT_EQUIPMENT.includes(key)).map((key) => <button type="button" key={key} role="radio" aria-checked={key === equipment} onClick={() => onEquipment(key)}>
         <Icon name={EQUIPMENT[key].icon} weight={1.8} />{EQUIPMENT[key].label}
       </button>)}
     </div>

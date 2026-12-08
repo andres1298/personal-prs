@@ -3,7 +3,7 @@
 // /api/coach/stats — { athletes, sessions, logs } — and plain YYYY-MM-DD dates.
 //   athlete: { id, name, groupIds, since }       session: { id, date, title, groupId, athleteId, content }
 //   log:     { sessionId, athleteId, completedAt, results }
-import { addDays, allItems, compareScores, itemName, weekStart } from './training.js';
+import { addDays, allItems, compareScores, itemName, itemResultText, weekStart } from './training.js';
 
 const logKey = (sessionId, athleteId) => `${sessionId}:${athleteId}`;
 const rate = (completed, assigned) => (assigned ? completed / assigned : null);
@@ -115,7 +115,7 @@ export function sessionBoard(index, session, athletes) {
       athlete,
       completedAt: log?.completedAt ?? null,
       started: Boolean(log),
-      lines: items.filter((item) => log?.results.items[item.id]).map((item) => ({ name: itemName(item), ...log.results.items[item.id] })),
+      lines: items.filter((item) => log?.results.items[item.id]).map((item) => ({ name: itemName(item), ...log.results.items[item.id], text: itemResultText(item, log.results.items[item.id]) })),
       scores: session.content.blocks.filter((block) => log?.results.blocks[block.id])
         .map((block) => ({ name: block.title || 'Resultado', type: block.score, ...log.results.blocks[block.id] })),
     };
