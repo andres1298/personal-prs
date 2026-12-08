@@ -204,8 +204,12 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   // A movement with records opens its history; one without opens straight to its first record.
   const openMove = (move) => (records.some((record) => record.move === move) ? setDetail({ move }) : openForm(move));
 
-  // An edited record keeps its id; the history follows it when its movement or RM changed.
+  // A shared movement the member turned off takes no records, so saving one (the plan asks for it, and the
+  // form notes it) shows the movement again first. An edit replaces its record in place: it never adds one,
+  // and it only shows a movement again when the record ends up on a hidden one, which the server would refuse.
   async function saveRecord(record, editing) {
+    const hidden = movements.movements.find((movement) => movement.name === record.move && movement.hidden);
+    if (hidden) await movements.setHidden(hidden.id, false);
     if (editing) await updateRecord(editing.id, record);
     else await addRecord(record);
     setForm(null);

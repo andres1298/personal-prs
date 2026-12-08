@@ -129,6 +129,27 @@ export function moveInfo(move) {
   return active.info.get(move) ?? OTHER;
 }
 
+/**
+ * The movement choices of the record form, as [{ key, label, moves }], and the state of the
+ * requested movement. A movement asked for by name (the plan's "Agrega tu 1RM de Snatch") is
+ * always offered, so the form never shows one movement and saves another: one the member
+ * turned off joins its group ({ hidden: true }), and one outside their catalog gets its own
+ * group ({ unknown: true }).
+ */
+export function recordFormOptions(move, { catalog, info } = active) {
+  const groups = Object.entries(catalog).flatMap(([tab, category]) => category.groups.map((group) =>
+    ({ key: `${tab}-${group.name}`, label: `${tab} · ${group.name}`, tab, name: group.name, moves: group.moves })));
+  const listed = !move || groups.some((group) => group.moves.includes(move));
+  if (listed) return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: false, unknown: false };
+  const known = info.get(move);
+  const tab = known?.tab ?? null;
+  const name = known?.group.name ?? OTHER.group.name;
+  const index = groups.findIndex((group) => group.tab === tab && group.name === name);
+  if (index >= 0) groups[index] = { ...groups[index], moves: [...groups[index].moves, move] };
+  else groups.push({ key: `${tab ?? 'other'}-${name}`, label: tab ? `${tab} · ${name}` : name, moves: [move] });
+  return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: Boolean(known), unknown: !known };
+}
+
 const groupsOfType = (type) => Object.values(active.catalog).filter((c) => c.type === type).flatMap((c) => c.groups);
 export const weightGroups = () => groupsOfType('weight');
 export const repsGroups = () => groupsOfType('reps');

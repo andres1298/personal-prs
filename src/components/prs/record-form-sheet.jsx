@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { RMS, formatValue, getCatalog, moveInfo, parseValue, today } from '../../lib/catalog';
+import { RMS, formatValue, getCatalog, moveInfo, parseValue, recordFormOptions, today } from '../../lib/catalog';
 import { useAlert } from '../ui/alert';
 import Sheet from '../ui/sheet';
 import { SegmentedControl } from '../ui/controls';
@@ -22,6 +22,8 @@ function RecordForm({ initial, onSave, onDelete, formId, onSavingChange }) {
   const alert = useAlert();
   const editing = initial.record;
   const [move, setMove] = useState(editing?.move || initial.move || firstMove());
+  // Built from the requested (or edited) movement once, so it stays offered after picking another one.
+  const [options] = useState(() => recordFormOptions(editing?.move || initial.move));
   const [value, setValue] = useState(valueText(editing));
   const [rm, setRm] = useState(editing?.rm || initial.rm || 1);
   const [date, setDate] = useState(editing?.date || today());
@@ -69,10 +71,9 @@ function RecordForm({ initial, onSave, onDelete, formId, onSavingChange }) {
       <label className="field">
         <span>Movimiento</span>
         <select value={move} onChange={(event) => { setMove(event.target.value); setInvalid(false); }}>
-          {Object.entries(getCatalog()).map(([tab, category]) => category.groups.map((group) =>
-            <optgroup key={`${tab}-${group.name}`} label={`${tab} · ${group.name}`}>
-              {group.moves.map((m) => <option key={m}>{m}</option>)}
-            </optgroup>))}
+          {options.groups.map((group) => <optgroup key={group.key} label={group.label}>
+            {group.moves.map((m) => <option key={m}>{m}</option>)}
+          </optgroup>)}
         </select>
       </label>
       <label className="field">
@@ -86,6 +87,7 @@ function RecordForm({ initial, onSave, onDelete, formId, onSavingChange }) {
       </label>
     </div>
     {invalid && <p className="field-error" role="alert">{FIELD[type].error}</p>}
+    {options.hidden && move === initial.move && <p className="field-note">Tenías {move} oculto en tus movimientos. Al guardar vuelve a mostrarse.</p>}
     {type === 'weight' && <SegmentedControl label="Repeticiones máximas" value={rm} onChange={setRm}
       options={RMS.map((n) => ({ value: n, label: `${n}RM` }))} />}
     <div className="list form-group">
