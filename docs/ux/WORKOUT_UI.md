@@ -33,7 +33,11 @@ Units stay lowercase (`lb`, `% de 1RM`).
 ## Actions
 
 - Action buttons are at least 56px tall; text links at least 44px.
-- The primary action (Timer) is filled in the block color; the secondary action (Registrar / Anotar …) is a soft surface button beside it in the same row.
+- The primary action (Timer) is filled in the block color; the secondary action (Registrar, which unfolds the lines' weight and reps fields) is a soft surface button beside it in the same row.
+- The block's result (`block-score.jsx`, rules in `src/lib/block-score.js`, tested in `scripts/test-block-score.mjs`) has its own full-width row under the buttons, in three steps, so the athlete always knows what to do and that it was saved:
+  1. **Agregar**: a button named after the kind of result (`Agregar metros`, `Agregar tiempo`, `Agregar rondas`, `Agregar reps`, `Agregar calorías`, `Agregar peso`), tinted in the block color with a block-color outline.
+  2. **Field**: tapping it opens the field for that kind (minutes : seconds for a time, Rondas + Reps for rounds, one number with its unit otherwise), focused, with Cancelar and Guardar (filled in the block color). Nothing is saved until Guardar; an invalid value shows what to fix and is not saved; a time over a For Time cap asks first. A failed save shows an alert and keeps the field open with what was typed.
+  3. **Card**: the saved value, big, with a check in the block color and "Guardado" for a moment after saving, then "Editar". Tapping it opens the field again, which also offers "Quitar" (asks first).
 - Tapping a weight opens `bar-sheet.jsx`. A barbell line (a weightlifting movement of the catalog, or a complex that starts with one) gets the Execute calculator (`WeightCard` + `LoadPanel`): one side of the bar, add plates by chip, remove by tapping a plate, editable lb, RM tabs and ±%. Any other line (dumbbells, kettlebells, weighted bodyweight) gets a plain weight: typed lb and ±2.5/5 steps, never rounded to plates.
 - "Usar X lb hoy" is filled in the block color and stays at the bottom of the sheet. It logs that weight on the line, which then shows "Ajustado por ti · coach X lb". A failed save shows an alert and puts the last saved values back: what is on screen is what is saved.
 
