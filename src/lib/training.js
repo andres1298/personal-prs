@@ -31,6 +31,9 @@ export const SCORE_TYPES = ['none', 'time', 'rounds', 'reps', 'calories', 'dista
 export const BASE_RMS = [1, 3, 5];
 export const DIVISIONS = ['MEN', 'WOMEN'];
 export const LIMITS = { blocks: 12, items: 20, title: 80, notes: 2000, label: 80, reps: 16, comment: 2000, parts: 6, ladder: 10 };
+/** What a fixed weight (lb) and a percentage of a record accept. */
+export const WEIGHT_LIMITS = [1, 2000];
+export const PERCENT_LIMITS = [1, 200];
 /** Machine targets: what each unit accepts. Time is in seconds. */
 export const TARGET_LIMITS = { cal: [1, 999], m: [1, 42195], time: [5, 3600] };
 /**
@@ -77,10 +80,10 @@ function normalizeLoad(input, earlierItems) {
   const { type } = input;
   if (type === 'none' || type === 'max') return { type, value: null, base: null };
   if (type === 'weight') {
-    const women = input.women == null ? null : numberIn(input.women, 1, 2000, 'Women\'s weight');
-    return { type, value: numberIn(input.value, 1, 2000, 'Weight'), ...(women ? { women } : {}), base: null };
+    const women = input.women == null ? null : numberIn(input.women, ...WEIGHT_LIMITS, 'Women\'s weight');
+    return { type, value: numberIn(input.value, ...WEIGHT_LIMITS, 'Weight'), ...(women ? { women } : {}), base: null };
   }
-  const value = numberIn(input.value, 1, 200, 'Percentage');
+  const value = numberIn(input.value, ...PERCENT_LIMITS, 'Percentage');
   const base = input.base;
   if (isObject(base) && base.kind === 'item') {
     const itemId = id(base.itemId, 'Base line');

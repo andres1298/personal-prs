@@ -4,14 +4,13 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { moveInfo, TARGET_UNIT_KEYS, TARGET_UNITS } from '../../lib/catalog';
 import { BASE_RMS, complexLabel, itemName, LIMITS, targetValueText } from '../../lib/training';
-import { movementPatch, NO_LOAD, parseTarget, targetFits, targetHint } from '../../lib/line-editing';
+import { loadHint, movementPatch, NO_LOAD, parseAmount, parseTarget, targetFits, targetHint } from '../../lib/line-editing';
 import { equipmentIcon, lineEquipment } from '../../lib/workout-view';
 import { Switch } from '../ui/controls';
 import Icon from '../ui/icon';
 
 const NO_TARGET = { unit: 'cal', value: null, women: null };
 const PERCENT_STEPS = [50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
-const numberOrNull = (text) => (text.trim() === '' || !Number.isFinite(Number(text.replace(',', '.'))) ? null : Number(text.replace(',', '.')));
 
 /** One-of-many as buttons, so every option is visible without opening a menu. */
 export function Choice({ options, value, onChange, label, size }) {
@@ -43,7 +42,8 @@ function MoveCombo({ id, value, names, label = 'Movimiento', autoFocus, icon = n
     .sort((a, b) => Number(!moveKey(a).startsWith(query)) - Number(!moveKey(b).startsWith(query))).slice(0, 6) : []), [names, query]);
   const open = focused && matches.length > 0 && !(matches.length === 1 && moveKey(matches[0]) === query);
 
-  const choose = (move) => { setText(move); setActive(0); onPick({ movement: move, label: '' }); };
+  // Picked from the suggestions: the name is done, so its fields may take the keyboard.
+  const choose = (move) => { setText(move); setActive(0); onPick({ movement: move, label: '' }, true); };
   function type(next) {
     setText(next);
     setActive(0);
@@ -101,6 +101,28 @@ function ComplexParts({ item, names, onParts, onSingle, onEnter }) {
   </div>;
 }
 
+/**
+ * A weight or a percentage, kept as typed while focused ("22." on the way to "22.5") and while it is
+ * not a number, so nothing typed is lost; the line gets the parsed value (NaN when it is not one).
+ */
+function AmountField({ value, invalid, onChange, ...props }) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => { if (!focused && !Number.isNaN(value)) setText(value == null ? '' : String(value)); }, [value, focused]);
+  return <input inputMode="decimal" value={text} aria-invalid={invalid} {...props}
+    onChange={(event) => { setText(event.target.value); onChange(parseAmount(event.target.value)); }}
+    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
+}
+
+/** Why the load cannot be saved, under its fields; nothing while it is fine. */
+function LoadHint({ load }) {
+  const hint = loadHint(load);
+  return hint && <small className="field-hint" data-warn="true" role="alert">{hint.text}</small>;
+}
+
+// A field is wrong when it holds something that is not an allowed weight (or percentage).
+const amountWrong = (load, value) => value != null && Boolean(loadHint({ ...load, value, women: null }));
+
 /** The weight in lb, for everyone or for men / women, or a percentage of a record. Empty is no load. */
 function LoadInput({ item, onLoad, onMore }) {
   const { load } = item;
@@ -109,18 +131,20 @@ function LoadInput({ item, onLoad, onMore }) {
   const firstPart = item.parts?.find((part) => part.movement)?.movement ?? null;
   const setWeight = (value, women) => onLoad(value == null && women == null ? NO_LOAD : { type: 'weight', value, women, base: null });
   const toggle = () => onLoad(percent ? NO_LOAD : { type: 'percent', value: null, base: { kind: 'pr', movement: item.movement ? null : firstPart, rm: 1 } });
+  const weight = load.type === 'weight';
   return <div className="line-load">
     {percent
-      ? <input inputMode="decimal" value={load.value ?? ''} placeholder="0" aria-label="Porcentaje"
-        onChange={(event) => onLoad({ ...load, value: numberOrNull(event.target.value) })} />
+      ? <AmountField value={load.value} placeholder="0" aria-label="Porcentaje" invalid={amountWrong(load, load.value)}
+        onChange={(value) => onLoad({ ...load, value })} />
       : <>
-        <input inputMode="decimal" value={load.type === 'weight' ? load.value ?? '' : ''} placeholder="Chicos" aria-label="Peso de chicos en libras (o de todos, si chicas queda vacío)"
-          onChange={(event) => setWeight(numberOrNull(event.target.value), load.women ?? null)} />
+        <AmountField value={weight ? load.value : null} placeholder="Chicos" aria-label="Peso de chicos en libras (o de todos, si chicas queda vacío)"
+          invalid={weight && amountWrong(load, load.value)} onChange={(value) => setWeight(value, load.women ?? null)} />
         <span aria-hidden="true">/</span>
-        <input inputMode="decimal" value={load.type === 'weight' ? load.women ?? '' : ''} placeholder="Chicas" aria-label="Peso de chicas en libras (vacío: el mismo de chicos)"
-          onChange={(event) => setWeight(load.type === 'weight' ? load.value : null, numberOrNull(event.target.value))} />
+        <AmountField value={weight ? load.women ?? null : null} placeholder="Chicas" aria-label="Peso de chicas en libras (vacío: el mismo de chicos)"
+          invalid={weight && amountWrong(load, load.women)} onChange={(women) => setWeight(weight ? load.value : null, women)} />
       </>}
     <button type="button" className="line-unit" aria-label={percent ? 'Usar libras' : 'Usar porcentaje'} title={percent ? 'Cambiar a libras' : 'Cambiar a porcentaje'} onClick={toggle}>{percent ? '%' : 'lb'}</button>
+    <LoadHint load={load} />
   </div>;
 }
 
@@ -129,12 +153,13 @@ function WeightPair({ load, onLoad, unitLabel = 'lb', what = 'Peso' }) {
   const fixed = load.type === 'weight';
   const setWeight = (value, women) => onLoad(value == null && women == null ? NO_LOAD : { type: 'weight', value, women, base: null });
   return <>
-    <input inputMode="decimal" value={fixed ? load.value ?? '' : ''} placeholder="Chicos" aria-label={`${what} de chicos en libras (o de todos, si chicas queda vacío)`}
-      onChange={(event) => setWeight(numberOrNull(event.target.value), fixed ? load.women ?? null : null)} />
+    <AmountField value={fixed ? load.value : null} placeholder="Chicos" aria-label={`${what} de chicos en libras (o de todos, si chicas queda vacío)`}
+      invalid={fixed && amountWrong(load, load.value)} onChange={(value) => setWeight(value, fixed ? load.women ?? null : null)} />
     <span aria-hidden="true">/</span>
-    <input inputMode="decimal" value={fixed ? load.women ?? '' : ''} placeholder="Chicas" aria-label={`${what} de chicas en libras (vacío: el mismo de chicos)`}
-      onChange={(event) => setWeight(fixed ? load.value : null, numberOrNull(event.target.value))} />
+    <AmountField value={fixed ? load.women ?? null : null} placeholder="Chicas" aria-label={`${what} de chicas en libras (vacío: el mismo de chicos)`}
+      invalid={fixed && amountWrong(load, load.women)} onChange={(women) => setWeight(fixed ? load.value : null, women)} />
     <span className="line-unit" aria-hidden="true">{unitLabel}</span>
+    <LoadHint load={load} />
   </>;
 }
 
@@ -150,10 +175,12 @@ function UnitLoadInput({ item, equipment, onChange }) {
 }
 
 /** One target value: digits for calories and meters, m:ss for a time. Kept as typed while focused or wrong. */
-function TargetField({ value, unit, placeholder, label, invalid, onChange, onTyping }) {
+function TargetField({ value, unit, placeholder, label, invalid, focusKey = 0, onChange, onTyping }) {
   const format = (current) => (current == null ? '' : targetValueText(current, unit));
   const [text, setText] = useState(format(value));
   const [focused, setFocused] = useState(false);
+  const input = useRef(null);
+  useEffect(() => { if (focusKey) input.current?.focus(); }, [focusKey]);
   useEffect(() => { if (!focused && !Number.isNaN(value)) setText(value == null ? '' : targetValueText(value, unit)); }, [value, unit, focused]);
   function type(next) {
     const clean = next.slice(0, 6);
@@ -161,30 +188,32 @@ function TargetField({ value, unit, placeholder, label, invalid, onChange, onTyp
     onTyping(clean);
     onChange(parseTarget(clean, unit));
   }
-  return <input inputMode={unit === 'time' ? 'text' : 'numeric'} value={text} placeholder={placeholder} aria-label={label} aria-invalid={invalid}
+  return <input ref={input} inputMode={unit === 'time' ? 'text' : 'numeric'} value={text} placeholder={placeholder} aria-label={label} aria-invalid={invalid}
     onChange={(event) => type(event.target.value)} onFocus={() => { setFocused(true); onTyping(text); }} onBlur={() => { setFocused(false); onTyping(null); }} />;
 }
 
 /** A machine's target for men / women and its unit, which cycles cal → m → tiempo. It is the line's reps. */
-function TargetInput({ item, onChange }) {
+function TargetInput({ item, focusKey, onChange }) {
   const target = item.target ?? NO_TARGET;
   const [focus, setFocus] = useState(null);
-  const set = (patch) => onChange({ target: { ...target, ...patch } });
+  // Writing the target answers the reps it replaced ("21-15-9"), so their reminder goes.
+  const set = (patch) => { const { fromReps, ...rest } = target; onChange({ target: { ...rest, ...patch } }); };
   const next = TARGET_UNIT_KEYS[(TARGET_UNIT_KEYS.indexOf(target.unit) + 1) % TARGET_UNIT_KEYS.length];
   const time = target.unit === 'time';
   const long = TARGET_UNITS[target.unit].long.toLowerCase();
   const hint = targetHint(target, focus);
-  const wrong = (field) => target[field] != null && !(field === focus?.field && Number.isNaN(target[field])) && !targetFits(target[field], target.unit);
+  const wrong = (field) => (field === 'value' && Boolean(target.fromReps) && target.value == null && target.women == null)
+    || (target[field] != null && !(field === focus?.field && Number.isNaN(target[field])) && !targetFits(target[field], target.unit));
   return <div className="line-load" data-kind="machine">
     <span className="meta-tag" aria-hidden="true">Meta</span>
     <TargetField value={target.value} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicos'} label={`Meta de chicos en ${long} (o de todos, si chicas queda vacío)`}
-      invalid={wrong('value')} onChange={(value) => set({ value })} onTyping={(text) => setFocus(text == null ? null : { field: 'value', text })} />
+      invalid={wrong('value')} focusKey={focusKey} onChange={(value) => set({ value })} onTyping={(text) => setFocus(text == null ? null : { field: 'value', text })} />
     <span aria-hidden="true">/</span>
     <TargetField value={target.women} unit={target.unit} placeholder={time ? 'm:ss' : 'Chicas'} label={`Meta de chicas en ${long} (vacío: la misma de chicos)`}
       invalid={wrong('women')} onChange={(women) => set({ women })} onTyping={(text) => setFocus(text == null ? null : { field: 'women', text })} />
     <button type="button" className="line-unit cycle" title="Cambiar la unidad: cal, m o tiempo" aria-label={`Meta en ${long}. Cambiar a ${TARGET_UNITS[next].long.toLowerCase()}`}
       onClick={() => set({ unit: next, value: null, women: null })}>{TARGET_UNITS[target.unit].label || 'm:ss'}</button>
-    {hint && <small className="target-hint" data-warn={hint.warn} role={hint.warn ? 'alert' : 'status'}>{hint.text}</small>}
+    {hint && <small className="field-hint" data-warn={hint.warn} role={hint.warn ? 'alert' : 'status'}>{hint.text}</small>}
   </div>;
 }
 
@@ -202,7 +231,14 @@ export default function LineEditor({ item, earlier, names, weightNames, preview,
   const setLoad = (patch) => onChange({ load: { ...load, ...patch } });
 
   // Gymnastics and cardio carry no load; dumbbells, kettlebells and machines bring their own fields.
-  const pick = (patch) => onChange({ ...patch, ...movementPatch(item, patch.movement, timed) });
+  // A machine picked over reps that are not one number asks for its target: the target takes the
+  // keyboard when the name was chosen from the suggestions (never while the name is still typed).
+  const [targetFocus, setTargetFocus] = useState(0);
+  const pick = (patch, chosen = false) => {
+    const fields = movementPatch(item, patch.movement, timed);
+    onChange({ ...patch, ...fields });
+    if (chosen && fields.target?.fromReps) setTargetFocus((current) => current + 1);
+  };
 
   const needsBase = load.type === 'percent' && load.base.kind === 'pr' && !item.movement && !load.base.movement;
   const count = item.count ?? 1;
@@ -231,7 +267,7 @@ export default function LineEditor({ item, earlier, names, weightNames, preview,
         </>}
       {kind === 'unit' ? <UnitLoadInput item={item} equipment={equipment} onChange={onChange} />
         : kind === 'vest' ? <div className="line-load" data-kind="vest"><WeightPair load={load} onLoad={(next) => onChange({ load: next })} what="Peso del chaleco" /></div>
-          : kind === 'machine' ? <TargetInput item={item} onChange={onChange} />
+          : kind === 'machine' ? <TargetInput item={item} focusKey={targetFocus} onChange={onChange} />
             : usesWeight ? <LoadInput item={item} onLoad={(next) => onChange({ load: next })} onMore={onOpen} /> : <span className="line-load none">Sin carga</span>}
       <button type="button" className="icon-button line-more" aria-expanded={open} aria-label={open ? 'Cerrar opciones de la línea' : 'Más opciones de la línea'}
         onClick={open ? onClose : onOpen}><Icon name="chevronDown" weight={2.6} /></button>
@@ -240,7 +276,7 @@ export default function LineEditor({ item, earlier, names, weightNames, preview,
     {!open && (meta.length > 0 || gear || preview?.weight != null || needsBase) && <p className="line-meta">
       {gear}{gear && meta.length > 0 ? ' · ' : ''}
       {meta.join(' · ')}
-      {preview?.weight != null && <b className="num">{meta.length ? ' · ' : ''}{preview.weight} lb para este atleta</b>}
+      {preview?.weight != null && <b className="num">{gear || meta.length ? ' · ' : ''}{preview.weight} lb para este atleta</b>}
       {needsBase && <span className="warn"> Elige en las opciones de qué récord sale el porcentaje.</span>}
     </p>}
     {open && <LineOptions item={item} equipment={equipment} earlier={earlier} weightNames={weightNames} preview={preview} usesWeight={usesWeight && (!kind || kind === 'barbell')}

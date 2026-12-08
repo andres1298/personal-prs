@@ -100,7 +100,7 @@
 .load-stack { display: inline-grid; justify-items: end; gap: 4px; white-space: nowrap; }
 .load-stack svg { width: 22px; height: 22px; color: var(--glyph); }
 .load-stack .x { color: var(--ink2); }
-.log-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-weight: 700; white-space: normal; overflow-wrap: normal; }
+.log-note { display: flex; width: fit-content; align-items: center; gap: 4px; margin-top: 2px; font-weight: 700; white-space: normal; overflow-wrap: normal; }
 .log-note svg { width: 13px; height: 13px; color: var(--glyph); }
 .agenda-empty { margin: 0; padding: 44px 16px; border-radius: 22px; background: var(--surface); color: var(--ink2); font-weight: 700; text-align: center; }
 
@@ -282,7 +282,9 @@
 .complex-add:hover { background: var(--surface); color: var(--ink); }
 .complex-add svg { width: 14px; height: 14px; }
 .line-load { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink3); font-weight: 800; }
-.line-load input { min-width: 0; padding: 0 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.line-load input { flex: 1 1 0; width: auto; min-width: 0; padding: 0 8px; text-align: center; font-variant-numeric: tabular-nums; }
+/* A message about the load or the target takes its own line under the fields. */
+.line-load { flex-wrap: wrap; }
 .line-load input::placeholder { font-size: 12px; }
 .line-load.none { justify-content: center; min-height: 36px; font-size: 12px; }
 .line-load.chip { justify-content: center; min-height: 36px; border-radius: 10px; background: var(--b-yellow); color: var(--block-ink); font-size: 13px; }
@@ -306,10 +308,9 @@ span.line-unit:hover { background: none; color: var(--ink2); }
 .line-unit.cycle { width: auto; min-width: 44px; min-height: 44px; padding: 0 6px; background: color-mix(in srgb, var(--b) 18%, transparent); color: var(--ink); }
 /* Dumbbell weights and machine targets are short numbers ("22.5", "1000"): narrower padding keeps them whole. */
 .line-load[data-kind="unit"] input, .line-load[data-kind="machine"] input { flex: 1 1 0; width: auto; min-width: 0; padding: 0 4px; }
-.line-load[data-kind="machine"] { flex-wrap: wrap; }
 .line-load input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); color: var(--danger); }
-.target-hint { flex: 1 0 100%; padding: 0 2px; color: var(--ink2); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
-.target-hint[data-warn="true"] { color: var(--danger); }
+.field-hint { flex: 1 0 100%; padding: 0 2px; color: var(--ink2); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.field-hint[data-warn="true"] { color: var(--danger); }
 .from-move { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 800; }
 .from-move svg { width: 24px; height: 24px; color: var(--glyph); }
 .from-move small { color: var(--ink2); font-size: 12px; font-weight: 600; }

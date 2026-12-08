@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { bestRecord, moveInfo } from '../../lib/catalog';
 import {
-  allItems, formatScore, itemName, itemResultText, ladderText, LIMITS, newBlock, newItem, resolveLoad, TARGET_LIMITS, targetValueText, volumeText,
+  allItems, formatScore, itemName, itemResultText, ladderText, LIMITS, newBlock, newItem, PERCENT_LIMITS, resolveLoad, TARGET_LIMITS, targetValueText, volumeText, WEIGHT_LIMITS,
 } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import { SegmentedControl } from '../ui/controls';
@@ -12,7 +12,7 @@ import LineEditor, { Choice } from './line-editor';
 import { blockColor, PlanPreview } from '../plan/plan-view';
 import BlockFormat, { commonValue, formatOf, TIMED } from './block-format';
 import NewMovementSheet from '../movements/new-movement-sheet';
-import { targetFits } from '../../lib/line-editing';
+import { loadHint, targetFits } from '../../lib/line-editing';
 
 const SCORE_OPTIONS = [{ value: 'none', label: 'Nada' }, { value: 'time', label: 'Tiempo' }, { value: 'rounds', label: 'Rondas + reps' }, { value: 'reps', label: 'Repeticiones' }, { value: 'calories', label: 'Calorías' }, { value: 'distance', label: 'Metros' }, { value: 'weight', label: 'Peso' }];
 const letter = (index) => String.fromCharCode(65 + index);
@@ -101,6 +101,20 @@ export default function SessionEditor({ date, session, targetName, group, athlet
     // So are the parts of a complex that never got their movement.
     // A weight or percentage left empty means the line carries no load.
     // So is a machine target left empty.
+    // Before that, what was typed but cannot be saved stops the save and names its line.
+    const named = draft.content.blocks.flatMap((block) => block.items).filter((item) => item.movement || item.label.trim());
+    const ladderOnly = named.find((item) => item.movement && item.target?.fromReps && item.target.value == null && item.target.women == null);
+    if (ladderOnly) {
+      await alert({ title: 'Falta una meta', message: `«${itemName(ladderOnly)}» tenía «${ladderOnly.target.fromReps}» en reps. Una máquina usa una meta en cal, m o tiempo: escríbela, o elige otro movimiento.` });
+      return;
+    }
+    const badLoad = named.find((item) => loadHint(item.load));
+    if (badLoad) {
+      const percent = badLoad.load.type === 'percent';
+      const [min, max] = percent ? PERCENT_LIMITS : WEIGHT_LIMITS;
+      await alert({ title: percent ? 'Revisa el porcentaje' : 'Revisa el peso', message: `${percent ? 'El porcentaje' : 'El peso'} de «${itemName(badLoad)}» debe ser un número entre ${min} y ${max} ${percent ? '%' : 'lb'}.` });
+      return;
+    }
     const content = { blocks: draft.content.blocks.map((block) => ({
       ...block,
       items: block.items.filter((item) => item.movement || item.label.trim())
@@ -324,7 +338,7 @@ function newMovementFields(movement, item) {
     const unit = movement.defaultTarget ?? 'cal';
     const reps = item?.reps.trim() ?? '';
     const value = /^\d+$/.test(reps) ? Number(reps) * (unit === 'time' ? 60 : 1) : null;
-    return { target: { unit, value, women: null }, reps: '', load: { type: 'none', value: null, base: null }, log: false };
+    return { target: { unit, value, women: null, ...(reps && value == null ? { fromReps: reps } : {}) }, reps: '', load: { type: 'none', value: null, base: null }, log: false };
   }
   return {};
 }

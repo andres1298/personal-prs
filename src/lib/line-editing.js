@@ -2,7 +2,7 @@
 // target read from text. Pure, so every rule here is tested in scripts/test-line-editing.mjs.
 
 import { EQUIPMENT, equipmentKind, moveInfo, TARGET_UNITS } from './catalog.js';
-import { TARGET_LIMITS, targetValueText } from './training.js';
+import { PERCENT_LIMITS, TARGET_LIMITS, targetValueText, WEIGHT_LIMITS } from './training.js';
 
 export const NO_LOAD = { type: 'none', value: null, base: null };
 
@@ -19,6 +19,32 @@ export function parseTarget(text, unit) {
   return Number(match[1]) * 60 + Number(match[2] ?? 0);
 }
 
+/**
+ * A weight or a percentage as typed: "22.5", "22,5" or "22." (still being typed) is a number; empty is
+ * null; anything else is NaN, so the field can say so instead of turning "22.5" into 225.
+ */
+export function parseAmount(text) {
+  const clean = String(text).trim().replace(',', '.');
+  if (clean === '') return null;
+  return /^(\d+\.?\d*|\.\d+)$/.test(clean) ? Number(clean) : NaN;
+}
+
+/**
+ * Why a line's fixed weight or percentage cannot be saved: { text } to show under the fields, or null.
+ * Weights go from 1 to 2000 lb and percentages from 1 to 200 %; an empty field is no load.
+ */
+export function loadHint(load) {
+  if (load.type !== 'weight' && load.type !== 'percent') return null;
+  const [min, max] = load.type === 'weight' ? WEIGHT_LIMITS : PERCENT_LIMITS;
+  const unit = load.type === 'weight' ? 'lb' : '%';
+  for (const value of load.type === 'weight' ? [load.value, load.women] : [load.value]) {
+    if (value == null) continue;
+    if (Number.isNaN(value)) return { text: load.type === 'weight' ? 'Escribe el peso con números, p. ej. 22.5' : 'Escribe el porcentaje con números' };
+    if (!(value >= min && value <= max)) return { text: `Entre ${min} y ${max} ${unit}` };
+  }
+  return null;
+}
+
 /** Whether a target value can be saved: a whole number inside its unit's range. */
 export const targetFits = (value, unit) => Number.isInteger(value) && value >= TARGET_LIMITS[unit][0] && value <= TARGET_LIMITS[unit][1];
 
@@ -29,6 +55,10 @@ export const targetFits = (value, unit) => Number.isInteger(value) && value >= T
 export function targetHint(target, focused = null) {
   const { unit } = target;
   const [min, max] = TARGET_LIMITS[unit];
+  // Reps that were not a number ("21-15-9") when the machine was picked: the coach writes the target.
+  if (target.fromReps && target.value == null && target.women == null) {
+    return { warn: true, text: `Una máquina usa una meta: escribe cal, m o tiempo (las reps eran «${target.fromReps}»)` };
+  }
   for (const field of ['value', 'women']) {
     const value = target[field];
     // A value still being typed ("1:") is not wrong yet.
@@ -78,10 +108,12 @@ export function movementPatch(item, movement, timed) {
   } else if (kind === 'machine') {
     const unit = info.defaultTarget ?? 'cal';
     // Reps typed before the machine ("1000", then Row) become its target, even when they do not fit
-    // it: the field then says why, instead of the number disappearing.
+    // it: the field then says why, instead of the number disappearing. Reps that are not one number
+    // ("21-15-9") stay with the empty target, which asks for one and blocks saving until it is written.
     const reps = item.reps.trim();
     const typed = /^\d+$/.test(reps) ? Number(reps) * (unit === 'time' ? 60 : 1) : null;
-    patch.target = (resumed || !changed) && item.target ? item.target : { unit, value: typed, women: null };
+    patch.target = (resumed || !changed) && item.target ? item.target
+      : { unit, value: typed, women: null, ...(reps && typed == null ? { fromReps: reps } : {}) };
     patch.reps = '';
     patch.load = NO_LOAD;
     patch.log = false;

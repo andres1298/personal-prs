@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setCatalog } from '../src/lib/catalog.js';
-import { movementPatch, NO_LOAD, parseTarget, targetFits, targetHint } from '../src/lib/line-editing.js';
+import { loadHint, movementPatch, NO_LOAD, parseAmount, parseTarget, targetFits, targetHint } from '../src/lib/line-editing.js';
 
 setCatalog(null);
 const weight = (value, women) => ({ type: 'weight', value, ...(women ? { women } : {}), base: null });
@@ -74,4 +74,40 @@ test('reps typed before a machine become its target, even when they do not fit i
   assert.deepEqual(movementPatch(line({ reps: '500' }), 'Row', false).target, { unit: 'm', value: 500, women: null });
   assert.deepEqual(movementPatch(line({ reps: '' }), 'Bike', false).target, { unit: 'cal', value: null, women: null });
   assert.equal(movementPatch(line({ movement: 'Back Squat', reps: '5', load: weight(135), log: true }), 'Row', false).log, false);
+});
+
+test('reps that are not one number never vanish under a machine: the empty target asks for one', () => {
+  const ski = movementPatch(line({ reps: '21-15-9' }), 'Ski', false);
+  assert.deepEqual(ski.target, { unit: 'cal', value: null, women: null, fromReps: '21-15-9' });
+  assert.equal(ski.reps, '');
+  assert.deepEqual(targetHint(ski.target), { warn: true, text: 'Una máquina usa una meta: escribe cal, m o tiempo (las reps eran «21-15-9»)' });
+  assert.equal(targetHint({ ...ski.target, value: 20 }), null, 'a written target answers it');
+  assert.equal('fromReps' in movementPatch(line({ reps: '' }), 'Ski', false).target, false, 'no reps, nothing to remind');
+  assert.equal('fromReps' in movementPatch(line({ reps: '500' }), 'Row', false).target, false);
+});
+
+test('weights and percentages are read as typed, never losing their decimal point', () => {
+  assert.equal(parseAmount('22.5'), 22.5);
+  assert.equal(parseAmount('22,5'), 22.5);
+  assert.equal(parseAmount('22.'), 22, 'still typing: the point stays in the field');
+  assert.equal(parseAmount('.5'), 0.5);
+  assert.equal(parseAmount(' 135 '), 135);
+  assert.equal(parseAmount(''), null);
+  assert.ok(Number.isNaN(parseAmount('22.5.5')));
+  assert.ok(Number.isNaN(parseAmount('abc')));
+  assert.ok(Number.isNaN(parseAmount('-5')));
+});
+
+test('a weight from 1 to 2000 lb and a percentage from 1 to 200 %, said under the field', () => {
+  const weight = (value, women = null) => ({ type: 'weight', value, women, base: null });
+  assert.equal(loadHint(weight(22.5, 15)), null);
+  assert.equal(loadHint(weight(null, null)), null, 'empty is no load');
+  assert.deepEqual(loadHint(weight(0)), { text: 'Entre 1 y 2000 lb' });
+  assert.deepEqual(loadHint(weight(99999)), { text: 'Entre 1 y 2000 lb' });
+  assert.deepEqual(loadHint(weight(50, 0)), { text: 'Entre 1 y 2000 lb' }, "the women's weight too");
+  assert.deepEqual(loadHint(weight(Number.NaN)), { text: 'Escribe el peso con números, p. ej. 22.5' });
+  assert.deepEqual(loadHint({ type: 'percent', value: 250, base: null }), { text: 'Entre 1 y 200 %' });
+  assert.equal(loadHint({ type: 'percent', value: 72.5, base: null }), null);
+  assert.equal(loadHint(NO_LOAD), null);
+  assert.equal(loadHint({ type: 'max', value: null, base: null }), null);
 });
