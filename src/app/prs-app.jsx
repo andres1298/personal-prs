@@ -203,7 +203,11 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   // A movement with records opens its history; one without opens straight to its first record.
   const openMove = (move) => (records.some((record) => record.move === move) ? setDetail({ move }) : openForm(move));
 
+  // A shared movement the member turned off takes no records, so adding one (the plan asks for it)
+  // shows the movement again first.
   async function saveRecord(record) {
+    const hidden = movements.movements.find((movement) => movement.name === record.move && movement.hidden);
+    if (hidden) await movements.setHidden(hidden.id, false);
     await addRecord(record);
     setForm(null);
     if (detail?.move === record.move) setDetail({ move: record.move, rm: record.rm });
