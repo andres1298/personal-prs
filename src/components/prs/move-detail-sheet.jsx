@@ -57,7 +57,7 @@ function ProgressChart({ records, color, type }) {
   return <div className="card chart-card"><canvas ref={canvas} height="200" aria-label="Progreso" role="img" /></div>;
 }
 
-export default function MoveDetailSheet({ detail: current, records, onClose, onChangeRm, onAdd, onExecute }) {
+export default function MoveDetailSheet({ detail: current, records, onClose, onChangeRm, onAdd, onEdit, onExecute }) {
   // Keep showing the last movement while the sheet slides away.
   const last = useRef(current);
   if (current) last.current = current;
@@ -89,11 +89,12 @@ export default function MoveDetailSheet({ detail: current, records, onClose, onC
       {isWeight && firstRm(records, move) && <button type="button" className="filled-button block" onClick={() => onExecute(move)}>
         <Icon name="bolt" fill /> Execute
       </button>}
-      <List header="Historial">
+      <List header="Historial" footer={history.some((r) => r.id) ? 'Toca un registro para editarlo o eliminarlo.' : undefined}>
         {history.length
-          ? history.slice().reverse().map((r, i) => <Row key={`${r.date}-${r.value}-${i}`} title={formatDate(r.date)}
+          ? history.slice().reverse().map((r, i) => <Row key={r.id ?? `${r.date}-${r.value}-${i}`} title={formatDate(r.date)}
             subtitle={[isWeight && `${toKg(r.value)} kg`, r.notes].filter(Boolean).join(' · ') || undefined}
-            value detail={<RecordValue value={r.value} type={type} />} />)
+            value detail={<RecordValue value={r.value} type={type} />}
+            onClick={r.id ? () => onEdit(r) : undefined} chevron={Boolean(r.id)} />)
           : <p className="empty compact">Sin registros</p>}
       </List>
     </div>}

@@ -8,6 +8,7 @@ export const MAX_BULK_RECORDS = (21 + 30) * 3;
 
 export class RecordInputError extends Error {}
 export class RecordConflictError extends Error {}
+export class RecordNotFoundError extends Error {}
 
 function requireProfileId(profileId) {
   if (typeof profileId !== 'string' || !uuidPattern.test(profileId)) {
@@ -200,22 +201,43 @@ export async function createRecords(authUserId, inputs) {
   }
 }
 
+// Another member's record, a missing one and a malformed id all read as not found,
+// so the answer never reveals whether someone else's record exists.
+function requireRecordId(recordId) {
+  if (typeof recordId !== 'string' || !uuidPattern.test(recordId)) throw new RecordNotFoundError('Record not found.');
+  return recordId.toLowerCase();
+}
+
 export async function updateRecord(authUserId, recordId, input) {
   const profileId = requireProfileId(authUserId);
+  const id = requireRecordId(recordId);
+  const prisma = getPrisma();
+  if (!await prisma.personalRecord.findFirst({ where: { id, profileId }, select: { id: true } })) {
+    throw new RecordNotFoundError('Record not found.');
+  }
   const data = await validatedRecord(profileId, input);
-  const record = await getPrisma().personalRecord.update({
-    where: { id: recordId, profileId }, data, include: { movement: true },
-  });
-  return recordDto(record);
+  try {
+    const record = await prisma.personalRecord.update({
+      where: { id, profileId }, data, include: { movement: true },
+    });
+    return recordDto(record);
+  } catch (error) {
+    // P2025: the record was deleted after the check above.
+    if (error?.code === 'P2025') throw new RecordNotFoundError('Record not found.');
+    throw error;
+  }
 }
 
 export async function deleteRecord(authUserId, recordId) {
   const profileId = requireProfileId(authUserId);
-  await getPrisma().personalRecord.delete({ where: { id: recordId, profileId } });
+  const id = requireRecordId(recordId);
+  const { count } = await getPrisma().personalRecord.deleteMany({ where: { id, profileId } });
+  if (!count) throw new RecordNotFoundError('Record not found.');
 }
 
 export function toLegacyRecord(record) {
   return {
+    id: record.id,
     move: record.movementName,
     value: Number(record.value),
     date: record.performedOn,

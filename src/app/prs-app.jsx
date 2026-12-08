@@ -65,6 +65,7 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   }, [warm, planSettled, hasPlan]);
   const {
     records, loading: loadingRecords, error: recordsError, stale: recordsStale, synced, reload: reloadRecords, addRecord, addRecords,
+    updateRecord, deleteRecord,
   } = useRecords(hasBackend, scope, !warm);
   const movements = useMovements(hasBackend, scope, !warm);
   // The server's answer at page load holds until the plan itself arrives (the sessions of other weeks come
@@ -80,7 +81,7 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
   const [settings, updateSettings, ready] = useStoredState(`prs_settings_${scope}`, SETTINGS_DEFAULTS);
   const [ex, updateEx] = useStoredState(`prs_exec_${scope}`, EXERCISE_DEFAULTS, restoreExercise);
   const [detail, setDetail] = useState(null);       // { move, rm }
-  const [form, setForm] = useState(null);           // { id, move, rm }
+  const [form, setForm] = useState(null);           // { id, move, rm, record? }
   const [quickOpen, setQuickOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [myMovementsOpen, setMyMovementsOpen] = useState(false);
@@ -196,21 +197,27 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
     updateSettings({ tab: next });
     window.scrollTo({ top: 0 });
   };
-  const openForm = (move, rm) => {
+  const openForm = (move, rm, record) => {
     formCount.current += 1;
-    setForm({ id: formCount.current, move, rm });
+    setForm({ id: formCount.current, move, rm, record });
   };
   // A movement with records opens its history; one without opens straight to its first record.
   const openMove = (move) => (records.some((record) => record.move === move) ? setDetail({ move }) : openForm(move));
 
-  // A shared movement the member turned off takes no records, so adding one (the plan asks for it)
-  // shows the movement again first.
-  async function saveRecord(record) {
+  // A shared movement the member turned off takes no records, so saving one (the plan asks for it, and the
+  // form notes it) shows the movement again first. An edit replaces its record in place: it never adds one,
+  // and it only shows a movement again when the record ends up on a hidden one, which the server would refuse.
+  async function saveRecord(record, editing) {
     const hidden = movements.movements.find((movement) => movement.name === record.move && movement.hidden);
     if (hidden) await movements.setHidden(hidden.id, false);
-    await addRecord(record);
+    if (editing) await updateRecord(editing.id, record);
+    else await addRecord(record);
     setForm(null);
-    if (detail?.move === record.move) setDetail({ move: record.move, rm: record.rm });
+    if (detail?.move === record.move || (editing && detail?.move === editing.move)) setDetail({ move: record.move, rm: record.rm });
+  }
+  async function removeRecord(record) {
+    await deleteRecord(record.id);
+    setForm(null);
   }
   // Deleting a movement also deletes its records, so the list is loaded again and any
   // screen that was showing the movement is cleared.
@@ -265,8 +272,9 @@ function PrsApp({ hasBackend, isAdmin = false, isCoach = false, hasPlan = false,
 
     <MoveDetailSheet detail={detail} records={records} onClose={() => setDetail(null)}
       onChangeRm={(rm) => setDetail((d) => ({ ...d, rm }))} onAdd={openForm}
+      onEdit={(record) => openForm(record.move, record.rm, record)}
       onExecute={(move) => { setDetail(null); updateSettings({ tab: 'exec' }); setEx(selectMovePatch(records, move)); window.scrollTo({ top: 0 }); }} />
-    <RecordFormSheet form={form} onClose={() => setForm(null)} onSave={saveRecord} />
+    <RecordFormSheet form={form} onClose={() => setForm(null)} onSave={saveRecord} onDelete={removeRecord} />
     <QuickUploadSheet open={quickOpen} records={records} onClose={() => setQuickOpen(false)} onSave={saveQuick} />
     <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} updateSettings={updateSettings}
       demo={!hasBackend} isAdmin={isAdmin} isCoach={isCoach} coach={plan.coach} ownGroups={plan.ownGroups} division={plan.division} onDivision={plan.setDivision} onJoin={joinPlan} onLeave={leavePlan} onTour={replayTour} onMyMovements={() => setMyMovementsOpen(true)} />
