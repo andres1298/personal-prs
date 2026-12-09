@@ -26,7 +26,7 @@ function summary(session) {
 
 /**
  * Calendar of one group or athlete. The month view programs: open a day, copy and paste days or whole
- * weeks. The week view reads one day at a time.
+ * weeks. The week view reads one day at a time and can paste a copied day onto it.
  */
 export default function CalendarView({ overview, movements, target, view, focus, onView, onTarget, onPeople, onDirty, api }) {
   const alert = useAlert();
@@ -168,14 +168,15 @@ export default function CalendarView({ overview, movements, target, view, focus,
     </header>
     {error && <div className="banner warn" role="alert"><span>{error}</span><button type="button" className="pill-btn" onClick={load}>Reintentar</button></div>}
     <p className="coach-lead">Programas para <b>{targetName}</b>. Toca un día para {view === 'month' ? 'escribir o editar su sesión' : 'ver su sesión'}.</p>
-    {view === 'month' && clipboard && <p className="clipboard" role="status">
+    {clipboard && <p className="clipboard" role="status">
       <Icon name="check" weight={3} />
-      {clipboard.kind === 'day' ? `Día ${shortDate(clipboard.date)} copiado: elige «Pegar» en otro día.` : `Semana del ${shortDate(clipboard.monday)} copiada: elige «Pegar semana» en otra.`}
+      {clipboard.kind === 'day' ? `Día ${shortDate(clipboard.date)} copiado: ${view === 'month' ? 'elige «Pegar» en otro día' : 'elige otro día y toca «Pegar día»'}.` : `Semana del ${shortDate(clipboard.monday)} copiada: ${view === 'month' ? 'elige «Pegar semana» en otra' : 'abre el mes para pegarla con «Pegar semana»'}.`}
       <button type="button" className="tinted-button small" onClick={() => setClipboard(null)}>Soltar</button>
     </p>}
 
     {view === 'week' && <CalendarAgenda dates={weekDays(monday)} selected={anchor} onSelect={setAnchor} byDate={byDate} loaded={loaded} now={now}
-      athleteCount={athletes.length} onOpen={(date) => setEditing({ date })} />}
+      athleteCount={athletes.length} pasteFrom={clipboard?.kind === 'day' ? clipboard.date : null}
+      onPaste={pasteDay} onOpen={(date) => setEditing({ date })} />}
 
     {view === 'month' && <div className="calendar" aria-busy={!loaded} style={group ? { '--b': `var(${group.color})` } : undefined}>
       {!loaded && <span className="visually-hidden" role="status">Cargando el calendario</span>}

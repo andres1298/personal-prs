@@ -16,9 +16,10 @@ const PREVIEW_BLOCKS = 4;
 
 /**
  * The week view of the coach's calendar: the seven days with a preview of each, and under them the
- * selected day to read, block by block. Editing happens in the session editor.
+ * selected day to read, block by block. Editing happens in the session editor; a copied day can be
+ * pasted onto the selected day (pasteFrom is the date it was copied from).
  */
-export default function CalendarAgenda({ dates, selected, byDate, loaded, now, athleteCount, onSelect, onOpen }) {
+export default function CalendarAgenda({ dates, selected, byDate, loaded, now, athleteCount, pasteFrom, onSelect, onOpen, onPaste }) {
   const session = byDate.get(selected);
   return <div className="agenda" aria-busy={!loaded}>
     {!loaded && <span className="visually-hidden" role="status">Cargando el calendario</span>}
@@ -37,9 +38,14 @@ export default function CalendarAgenda({ dates, selected, byDate, loaded, now, a
             {session.published && selected <= now && athleteCount > 0 && <span>{session.completed}/{athleteCount} completaron</span>}
           </p>}
         </div>
-        {loaded && <button type="button" className="pill-btn agenda-edit" onClick={() => onOpen(selected)}>
-          <Icon name={session ? 'pencil' : 'plus'} weight={2.4} />{session ? 'Editar día' : 'Programar día'}
-        </button>}
+        {loaded && <div className="agenda-actions">
+          {pasteFrom && pasteFrom !== selected && <button type="button" className="tinted-button agenda-paste" onClick={() => onPaste(selected)}>
+            <Icon name="check" weight={2.4} />{session ? 'Pegar día (reemplaza)' : 'Pegar día'}
+          </button>}
+          <button type="button" className="pill-btn agenda-edit" onClick={() => onOpen(selected)}>
+            <Icon name={session ? 'pencil' : 'plus'} weight={2.4} />{session ? 'Editar día' : 'Programar día'}
+          </button>
+        </div>}
       </header>
       {!loaded ? <Skeleton height={140} radius={22} />
         : session ? <DaySession session={session} />
