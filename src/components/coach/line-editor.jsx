@@ -59,6 +59,8 @@ function MoveCombo({ id, value, names, label = 'Movimiento', autoFocus, icon = n
       // A name already written in full goes on; otherwise the highlighted suggestion is taken.
       if (open && !(linked && moveKey(linked) === query && active === 0)) choose(matches[active]); else onEnter?.();
     } else if (event.key === 'Escape' && open) {
+      // Closes only the suggestions: the editor listens on document and skips prevented events.
+      event.preventDefault();
       event.stopPropagation();
       setFocused(false);
     }
