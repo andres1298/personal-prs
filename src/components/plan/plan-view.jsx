@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bestRecord, moveInfo, parseValue, today } from '../../lib/catalog';
-import { addDays, DIVISIONS, itemName, loadText, recordCandidate, resolveLoad, weekDays, weekStart } from '../../lib/training';
+import { addDays, DIVISIONS, emptyResults, itemName, loadText, recordCandidate, resolveLoad, weekDays, weekStart } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
 import Skeleton, { Loading } from '../ui/skeleton';
@@ -207,6 +207,23 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
     finally { setSaving(false); }
   }
 
+  // Asks first; only the athlete's own log goes, the thread with the coach stays.
+  async function removeLog() {
+    const confirmed = await alert({
+      title: '¿Borrar tu registro?',
+      message: 'Se borran tus resultados y la sesión vuelve a quedar sin completar. Tus comentarios con el coach se conservan.',
+      actions: [{ label: 'Cancelar', role: 'cancel' }, { label: 'Borrar registro', role: 'destructive', value: true }],
+    });
+    if (!confirmed) return;
+    setSaving(true);
+    try {
+      await plan.deleteLog(session.id);
+      setResults(emptyResults());
+    } catch (err) { await alert({ title: 'No se pudo borrar', message: err.message }); }
+    finally { setSaving(false); }
+  }
+  const hasLog = done || Object.keys(results.items).length > 0 || Object.keys(results.blocks).length > 0;
+
   return <article className="plan-session" data-done={done}>
     <header className="plan-head">
       <h2 className="display">{session.title || 'Sesión del día'}</h2>
@@ -218,6 +235,7 @@ function SessionCard({ session, plan, records, settings, recordsReady = true, us
     <button type="button" className="filled-button plan-done" data-done={done} disabled={saving} onClick={toggleDone}>
       <Icon name="check" weight={3} />{done ? `Completada · ${clock(session.completedAt)}` : 'Marcar como completada'}
     </button>
+    {!preview && hasLog && <button type="button" className="nav-text danger plan-clear" disabled={saving} onClick={removeLog}>Borrar mi registro</button>}
     {!preview && <BarSheet request={bar} settings={settings} records={records} onClose={() => setBar(null)} onUse={(weight) => setItem(bar.item, { weight })} />}
     {!preview && !session.own && <Thread session={session} plan={plan} userId={userId} active={active} focus={threadFocus} />}
   </article>;
@@ -393,7 +411,7 @@ function Thread({ session, plan, userId, active, focus }) {
   </section>;
 }
 
-const NO_PLAN = { saveLog: async () => {}, addComment: async () => {}, markSeen: () => {} };
+const NO_PLAN = { saveLog: async () => {}, deleteLog: async () => {}, addComment: async () => {}, markSeen: () => {} };
 const noop = () => {};
 
 /**

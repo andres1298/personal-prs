@@ -12,7 +12,7 @@ const ERRORS = {
   invalid_link: [404, 'Este link o código ya no es válido. Pide uno nuevo a tu coach.'],
   own_link: [409, 'No puedes unirte a tu propio plan.'],
   has_coach: [409, 'Ya sigues el plan de otro coach. Sal de ese plan desde Ajustes para aceptar este.'],
-  has_logs: [409, 'Hay atletas con resultados en esta sesión, así que no se puede borrar.'],
+  has_logs: [409, 'Hay atletas con resultados en esta sesión, así que hay que confirmar para borrarla.'],
   limit: [409, 'Llegaste al límite permitido.'],
 };
 

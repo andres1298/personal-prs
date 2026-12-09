@@ -111,8 +111,8 @@ export default function CalendarView({ overview, movements, target, view, focus,
     date: addDays(monday, (new Date(`${session.date}T00:00:00Z`) - new Date(`${clipboard.monday}T00:00:00Z`)) / 86400000), session,
   })));
 
-  async function remove(session) {
-    await api.send(`/api/coach/sessions/${session.id}`, 'DELETE');
+  async function remove(session, { confirmLogs = false } = {}) {
+    await api.send(`/api/coach/sessions/${session.id}${confirmLogs ? '?confirmLogs=true' : ''}`, 'DELETE');
     setSessions((current) => current.filter((other) => other.id !== session.id));
     setEditing(null);
   }
@@ -139,7 +139,7 @@ export default function CalendarView({ overview, movements, target, view, focus,
   if (editing && loaded) {
     return <SessionEditor key={`${target.id}:${editing.date}:${editing.key ?? ''}`} date={editing.date} session={editingSession} targetName={targetName} group={group}
       athletes={athletes} movements={movements} initialTab={editing.tab} focusAthleteId={editing.athleteId} api={api} onDirty={onDirty}
-      onSave={(draft) => put(editing.date, draft)} onDelete={() => remove(editingSession)}
+      onSave={(draft) => put(editing.date, draft)} onDelete={(options) => remove(editingSession, options)}
       onCopy={() => { setClipboard({ kind: 'day', date: editing.date, session: editingSession }); setEditing(null); }}
       onClose={() => setEditing(null)} />;
   }

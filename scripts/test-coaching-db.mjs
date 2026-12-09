@@ -10,7 +10,7 @@ import {
 } from '../src/lib/server/coaching.js';
 import {
   addAthleteComment, addCoachComment, deleteSession, getSessionDetail, hasPlan, listActivity, listCoachNotifications, listCoachSessions,
-  listPlan, markCoachThreadsSeen, ownTrainingGroups, saveLog, saveSession,
+  deleteLog, listPlan, markCoachThreadsSeen, ownTrainingGroups, saveLog, saveSession,
 } from '../src/lib/server/training.js';
 import { newBlock, newItem } from '../src/lib/training.js';
 import { seedMovements } from '../prisma/catalog.mjs';
@@ -169,7 +169,7 @@ try {
   await updateGroup(coachId, group.id, { memberIds: [anaId, benId] });
   assert.equal((await notices()).length, 2);
 
-  // Editing a logged session keeps the athlete's results; deleting it is refused.
+  // Editing a logged session keeps the athlete's results; deleting it needs an explicit confirmation.
   const edited = await saveSession(coachId, session({ groupId: group.id }, '2026-11-10', { blocks: [newBlock({ title: 'Changed' })] }));
   assert.deepEqual([edited.id, edited.logged, edited.completed], [saved.id, 1, 1]);
   assert.deepEqual((await listPlan(anaId, '2026-11-10', '2026-11-10'))[0].results, results);
@@ -203,6 +203,23 @@ try {
   // What the coach logged stays theirs, like any athlete's.
   assert.deepEqual((await listPlan(coachId, '2026-11-01', '2026-11-30')).map((entry) => entry.date), ['2026-11-10']);
   await deleteSession(coachId, ownDraft.id);
+
+  // An athlete deletes only their own log (results and completion, never the thread); the coach
+  // deletes a logged session only when confirming, which takes every log and comment with it.
+  const cleanup = await saveSession(coachId, session({ groupId: group.id }, '2026-11-20', { blocks: [] }));
+  await saveLog(anaId, cleanup.id, { completed: true });
+  await saveLog(benId, cleanup.id, { completed: true });
+  await addAthleteComment(anaId, cleanup.id, 'Not my best');
+  await deleteLog(anaId, cleanup.id);
+  const afterDelete = (await listPlan(anaId, '2026-11-20', '2026-11-20'))[0];
+  assert.deepEqual([afterDelete.completedAt, afterDelete.results, afterDelete.comments.map((comment) => comment.body)], [null, { items: {}, blocks: {} }, ['Not my best']]);
+  await assert.rejects(deleteLog(anaId, cleanup.id), code('not_found'));
+  await assert.rejects(deleteLog(otherCoachId, cleanup.id), code('not_found'));
+  assert.ok((await listPlan(benId, '2026-11-20', '2026-11-20'))[0].completedAt);
+  await assert.rejects(deleteSession(coachId, cleanup.id), code('has_logs'));
+  await assert.rejects(deleteSession(otherCoachId, cleanup.id, { confirmLogs: true }), code('not_found'));
+  await deleteSession(coachId, cleanup.id, { confirmLogs: true });
+  assert.equal(await prisma.sessionLog.count({ where: { sessionId: cleanup.id } }) + await prisma.sessionComment.count({ where: { sessionId: cleanup.id } }), 0);
 
   // Leaving: the athlete keeps what they logged and their records; the coach loses access and keeps a history row.
   await assert.rejects(endLink(otherCoachId, { coachId, athleteId: anaId }), code('forbidden'));

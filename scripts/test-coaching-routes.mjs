@@ -92,10 +92,26 @@ test('routes act as the session user', async () => {
   const join = await link('../src/app/api/coaching/route.js', { '../../../lib/server/api': { route }, '../../../lib/server/coaching': coaching });
   await join.POST({ code: 'ABCDEFGH', athleteId: coachId });
   await join.DELETE();
-  const plan = await link('../src/app/api/plan/[id]/route.js', { '../../../../lib/server/api': { route }, '../../../../lib/server/training': { saveLog: record('saveLog') } });
+  const plan = await link('../src/app/api/plan/[id]/route.js', { '../../../../lib/server/api': { route }, '../../../../lib/server/training': { saveLog: record('saveLog'), deleteLog: record('deleteLog') } });
   await plan.PUT({ completed: true });
+  await plan.DELETE();
+  const sessions = await link('../src/app/api/coach/sessions/[id]/route.js', {
+    '../../../../../lib/server/api': { route }, '../../../../../lib/server/training': { deleteSession: record('deleteSession'), getSessionDetail: record('getSessionDetail') },
+  });
+  await sessions.DELETE();
   assert.deepEqual(calls, [
     ['acceptJoin', athleteId, 'ABCDEFGH'], ['getCoaching', athleteId], ['endLink', athleteId, { coachId, athleteId }],
-    ['saveLog', athleteId, 's1', { completed: true }],
+    ['saveLog', athleteId, 's1', { completed: true }], ['deleteLog', athleteId, 's1'], ['deleteSession', athleteId, 's1', { confirmLogs: false }],
   ]);
+  // Only an explicit confirmLogs=true confirms; the flag never comes from anywhere but the query.
+  const confirming = (query) => (input) => ({ userId: athleteId, input, params: { id: 's1' }, query: new URLSearchParams(query) });
+  for (const [query, confirmLogs] of [['confirmLogs=true', true], ['confirmLogs=1', false], ['confirmLogs=false', false]]) {
+    const before = calls.length;
+    const confirmed = await link('../src/app/api/coach/sessions/[id]/route.js', {
+      '../../../../../lib/server/api': { route: (options, handler) => (input) => handler(confirming(query)(input)) },
+      '../../../../../lib/server/training': { deleteSession: record('deleteSession'), getSessionDetail: record('getSessionDetail') },
+    });
+    await confirmed.DELETE();
+    assert.deepEqual(calls.slice(before), [['deleteSession', athleteId, 's1', { confirmLogs }]]);
+  }
 });

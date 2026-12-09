@@ -1238,6 +1238,7 @@ button.plan-missing { min-height: 44px; color: var(--ink); text-decoration: unde
 .score-card-side.saved svg { color: var(--b); }
 .score-card[data-notice="true"] { box-shadow: inset 0 0 0 2px var(--b); }
 .filled-button.plan-done { margin: 4px 0 18px; }
+.plan-clear { display: block; margin: -6px auto 18px; }
 .filled-button.plan-done[data-done="true"] { background: var(--b-green); color: var(--block-ink); }
 .thread { display: grid; gap: 8px; scroll-margin-top: 16px; }
 .bubble {
