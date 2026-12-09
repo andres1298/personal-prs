@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isNetworkError } from '../lib/network-error';
 import { forgetShell } from '../lib/shell';
 
 export function readStored(key, fallback) {
@@ -114,7 +115,7 @@ export function useCachedList(fetchList, key, { enabled = true, wait = false, fa
       setStatus({ loading: false, error: '', stale: '', synced: true });
     } catch (err) {
       if (id !== request.current) return;
-      const offline = err.message === 'Failed to fetch';
+      const offline = isNetworkError(err);
       if (shown.current) {
         const stale = offline ? 'Sin conexión · mostrando tus datos guardados.' : `${err.message} Mostrando tus datos guardados.`;
         setStatus((current) => ({ ...current, loading: false, stale }));
