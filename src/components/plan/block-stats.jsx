@@ -69,7 +69,10 @@ export function useRepsColumn(deps) {
     if (!scope) return undefined;
     const measure = () => {
       const cells = [...scope.querySelectorAll('[data-place="column"]')];
-      if (!cells.length) { scope.style.removeProperty('--rc'); return; }
+      // Measure each cell at its own width: under the current --rc a cell is already squeezed to it,
+      // so a column set too narrow (before the fonts arrive) would otherwise never grow back.
+      scope.style.removeProperty('--rc');
+      if (!cells.length) return;
       const width = Math.ceil(Math.max(...cells.map((cell) => cell.getBoundingClientRect().width)));
       scope.style.setProperty('--rc', `${width}px`);
     };

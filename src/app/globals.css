@@ -1127,6 +1127,9 @@ html[data-shell="coach"] .shell-variant[data-for="coach"] { display: contents; }
 :where(.name-eq, .plan-load, .unit, .load-stack, .log-note, .line-move, .from-move) { --glyph: color-mix(in oklab, var(--b) var(--glyph-mix), black); }
 /* Every reps cell of a block takes the widest one's width (useRepsColumn), so names line up. */
 .plan-reps-cell { width: var(--rc, auto); }
+/* Reps in the column never break: "10" stays on one line and the column grows to fit it. */
+:is(.plan-reps, .agenda-reps)[data-place="column"] { white-space: nowrap; }
+:is(.plan-reps, .agenda-reps)[data-place="column"] .word { max-width: none; overflow-wrap: normal; }
 /* A machine target is reps: the number big, its unit (or the women's value) small under it. */
 .reps-stack { display: inline-grid; justify-items: center; line-height: .9; }
 .reps-stack small { margin-top: 3px; color: var(--ink2); font: 800 12px/1 var(--font); font-stretch: 100%; letter-spacing: 0; text-transform: none; white-space: nowrap; }

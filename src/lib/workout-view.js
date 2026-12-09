@@ -2,7 +2,7 @@
 // every rule here is tested in scripts/test-workout-view.mjs. See docs/ux/WORKOUT_UI.md.
 
 import { EQUIPMENT, equipmentOf, TARGET_UNITS } from './catalog.js';
-import { DEFAULT_PCT } from './plates.js';
+import { DEFAULT_PCT, round5 } from './plates.js';
 import { formatClock } from './timer-engine.js';
 import { allowedWeights, DIVISIONS, itemName, ladderText, loadText, STANDARD_WEIGHTS, targetValueText } from './training.js';
 
@@ -115,6 +115,18 @@ export function standardWeights(equipment, extra = []) {
 }
 
 /**
+ * The percentage of `base` that loads `weight` (rounded to 5 lb, as the calculator does): the
+ * coach's `preferred` one when it gives that weight, else a whole one ("66 %", never "65,5 %"),
+ * and the exact one only when no whole percentage lands on that weight.
+ */
+export function percentFor(weight, base, preferred = null) {
+  const loads = (pct) => round5(base * pct / 100) === weight;
+  if (preferred > 0 && loads(preferred)) return preferred;
+  const whole = Math.round(weight / base * 100);
+  return loads(whole) ? whole : weight / base * 100;
+}
+
+/**
  * The calculator's starting state for one line. `request` is the line's load: the movement and RM
  * its percentage is based on, and the weight the athlete starts from (the coach's, or the one they
  * already logged). Without a PR to base it on, the weight itself is the base, at 100 %.
@@ -122,7 +134,7 @@ export function standardWeights(equipment, extra = []) {
 export function startExercise({ movement, rm, base, pct, weight }) {
   const clean = { extra: [], minus: [], sel: 0, panel: 'load', view: 'run' };
   if (movement && base > 0) {
-    const fromWeight = weight > 0 ? weight / base * 100 : null;
+    const fromWeight = weight > 0 ? percentFor(weight, base, pct) : null;
     return { ...clean, free: false, move: movement, rm: rm ?? 1, base, pct: fromWeight || pct || DEFAULT_PCT };
   }
   return { ...clean, free: true, move: null, rm: 1, base: weight > 0 ? weight : 0, pct: 100 };

@@ -4,7 +4,7 @@ import { buildCatalog, moveInfo, RECORD_TABS, recordCatalog, setCatalog } from '
 import { normalizeContent, newBlock, newItem } from '../src/lib/training.js';
 import {
   blockRows, blockStats, canLogLoad, divisionWeight, equipmentIcon, fitsColumn, hasRepsColumn, isBarbellLine, isShortReps, joinLoads,
-  ANY_UNIT, lineEquipment, lineVolume, repsText, standardWeights, startExercise,
+  ANY_UNIT, lineEquipment, lineVolume, percentFor, repsText, standardWeights, startExercise,
 } from '../src/lib/workout-view.js';
 
 setCatalog(null);
@@ -74,6 +74,15 @@ test('the calculator starts from the line: its PR and the weight to use', () => 
   assert.equal(startExercise({ movement: 'Back Squat', base: 250, pct: 65, weight: null }).pct, 65, 'without a weight, the coach\'s percentage');
   assert.equal(startExercise({ movement: 'Back Squat', base: 250, weight: null }).pct, 70, 'and without either, the default');
   assert.equal(startExercise({ movement: 'Back Squat', base: 250, weight: null }).rm, 1);
+});
+
+test("the calculator's percentage is a whole number whenever one loads the weight", () => {
+  // 95 lb of a 145 lb 1RM is 65.5 %: 66 % also loads 95, so that is what the sheet shows.
+  assert.equal(percentFor(95, 145), 66);
+  assert.equal(startExercise({ movement: 'Bench Press', base: 145, pct: 70, weight: 95 }).pct, 66);
+  assert.equal(percentFor(100, 145, 70), 70, "the coach's percentage when it gives that weight");
+  assert.equal(percentFor(105, 145, 70), 72, 'else the whole one that does');
+  assert.ok(Math.abs(percentFor(1005, 1000) - 100.5) < 1e-9, 'the exact one only when no whole percentage lands on it');
 });
 
 test('without a PR, the weight itself is the base', () => {
