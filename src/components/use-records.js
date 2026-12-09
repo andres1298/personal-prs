@@ -2,10 +2,11 @@
 
 import { useCallback } from 'react';
 import { DEMO_RECORDS } from '../lib/catalog';
+import { fetchOrOffline } from '../lib/network-error';
 import { cacheKey, useCachedList } from './hooks';
 
 async function send(url, body, method = body ? 'POST' : 'GET') {
-  const response = await fetch(url, body
+  const response = await fetchOrOffline(url, body
     ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     : { method, cache: 'no-store' });
   const data = await response.json().catch(() => ({}));

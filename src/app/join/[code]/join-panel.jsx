@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { writeStored } from '../../../components/hooks';
+import { fetchOrOffline } from '../../../lib/network-error';
 
 /** Accepts a coach's invitation, or keeps the code on the device until the visitor signs in. */
 export default function JoinPanel({ code, signedIn, own, otherCoach, coachName }) {
@@ -13,7 +14,7 @@ export default function JoinPanel({ code, signedIn, own, otherCoach, coachName }
   async function accept() {
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/coaching', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const response = await fetchOrOffline('/api/coaching', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || 'No se pudo aceptar la invitación. Inténtalo de nuevo.');
       window.location.assign('/app');

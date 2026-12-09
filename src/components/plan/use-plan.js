@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { today } from '../../lib/catalog';
+import { fetchOrOffline, isNetworkError } from '../../lib/network-error';
 import { addDays, emptyResults, weekStart } from '../../lib/training';
 import { cacheKey, readStored, useRefreshOnReturn, writeStored } from '../hooks';
 
@@ -9,7 +10,7 @@ const WEEKS_BACK = 8;
 const WEEKS_AHEAD = 8;
 
 async function call(url, method = 'GET', body) {
-  const response = await fetch(url, {
+  const response = await fetchOrOffline(url, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   });
@@ -79,7 +80,7 @@ export default function usePlan(enabled, scope) {
       setPlan((current) => mergePlan(current, data, span, range, changedSince));
       setStatus((current) => ({ loaded: true, error: '', covered: widen(current.covered, span) }));
     } catch (err) {
-      if (id === request.current) setStatus((current) => ({ ...current, error: err.message === 'Failed to fetch' ? 'Sin conexión.' : err.message }));
+      if (id === request.current) setStatus((current) => ({ ...current, error: isNetworkError(err) ? 'Sin conexión.' : err.message }));
     }
   }, [enabled, range]);
   const refresh = useCallback(() => fetchSpan(range), [fetchSpan, range]);
