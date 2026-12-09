@@ -2,10 +2,11 @@
 
 import { useCallback, useMemo } from 'react';
 import { buildCatalog, setCatalog } from '../lib/catalog';
+import { fetchOrOffline } from '../lib/network-error';
 import { cacheKey, useCachedList } from './hooks';
 
 async function call(url, method, body) {
-  const response = await fetch(url, {
+  const response = await fetchOrOffline(url, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   });
