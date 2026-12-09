@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { today } from '../../lib/catalog';
-import { addDays, weekStart } from '../../lib/training';
+import { addDays, emptyResults, weekStart } from '../../lib/training';
 import { cacheKey, readStored, useRefreshOnReturn, writeStored } from '../hooks';
 
 const WEEKS_BACK = 8;
@@ -115,6 +115,12 @@ export default function usePlan(enabled, scope) {
     patchSession(id, log);
   }, [patchSession]);
 
+  // Deletes the athlete's own log: results and completion go, the comments stay.
+  const deleteLog = useCallback(async (id) => {
+    await call(`/api/plan/${id}`, 'DELETE');
+    patchSession(id, { results: emptyResults(), completedAt: null });
+  }, [patchSession]);
+
   const addComment = useCallback(async (id, body) => {
     const { comment } = await call(`/api/plan/${id}/comments`, 'POST', { body });
     patchSession(id, (session) => ({ comments: [...session.comments, comment] }));
@@ -143,5 +149,5 @@ export default function usePlan(enabled, scope) {
     setPlan((current) => ({ ...current, division: saved.division }));
   }, [markChanged]);
 
-  return { ...plan, ...status, complete, range, reload: refresh, saveLog, addComment, markSeen, join, leave, setDivision };
+  return { ...plan, ...status, complete, range, reload: refresh, saveLog, deleteLog, addComment, markSeen, join, leave, setDivision };
 }

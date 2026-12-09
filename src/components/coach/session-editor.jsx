@@ -166,12 +166,17 @@ export default function SessionEditor({ date, session, targetName, group, athlet
     } finally { setSaving(false); }
   }
 
+  // With results already logged the coach must confirm: their logs and comments are deleted too.
   async function remove() {
+    const logged = session?.logged ?? 0;
     if (!(await alert({
-      title: '¿Borrar esta sesión?', message: 'Se quita del calendario de tus atletas.',
-      actions: [{ label: 'Cancelar', role: 'cancel' }, { label: 'Borrar', role: 'destructive', value: true }],
+      title: logged > 0 ? '¿Borrar la sesión con resultados?' : '¿Borrar esta sesión?',
+      message: logged > 0
+        ? `${logged === 1 ? '1 atleta ya anotó' : `${logged} atletas ya anotaron`} resultados. Si borras la sesión, también se borran sus registros y comentarios. No se puede deshacer.`
+        : 'Se quita del calendario de tus atletas.',
+      actions: [{ label: 'Cancelar', role: 'cancel' }, { label: logged > 0 ? 'Borrar todo' : 'Borrar', role: 'destructive', value: true }],
     }))) return;
-    try { await onDelete(); }
+    try { await onDelete({ confirmLogs: logged > 0 }); }
     catch (err) { await alert({ title: 'No se pudo borrar', message: err.message }); }
   }
 

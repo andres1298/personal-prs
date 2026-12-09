@@ -94,13 +94,19 @@ export async function saveSession(coachId, input, now = new Date()) {
   });
 }
 
-// A session athletes already logged cannot be deleted: their results would go with it.
-export async function deleteSession(coachId, sessionId) {
-  const where = { id: requireId(sessionId), coachId: requireId(coachId) };
+/**
+ * Deletes one of the coach's sessions. When athletes already logged it, the coach must confirm
+ * with `confirmLogs: true`: their logs and comments go with the session. Without the flag it
+ * throws has_logs. The coach's own log, if they train with the group, never needs confirming.
+ */
+export async function deleteSession(coachId, sessionId, { confirmLogs = false } = {}) {
+  const id = requireId(coachId);
+  const where = { id: requireId(sessionId), coachId: id };
   await getPrisma().$transaction(async (tx) => {
-    const session = await tx.trainingSession.findFirst({ where, select: { id: true, _count: { select: { logs: true } } } });
+    const session = await tx.trainingSession.findFirst({ where, select: { id: true } });
     if (!session) throw new CoachingError('not_found');
-    if (session._count.logs > 0) throw new CoachingError('has_logs');
+    const logged = await tx.sessionLog.count({ where: { sessionId: session.id, athleteId: { not: id } } });
+    if (logged > 0 && confirmLogs !== true) throw new CoachingError('has_logs');
     await tx.trainingSession.delete({ where: { id: session.id } });
   });
 }
@@ -362,6 +368,15 @@ export async function saveLog(athleteId, sessionId, input, now = new Date()) {
     where: key, update: data, create: { sessionId: session.id, athleteId: id, results: emptyResults(), ...data },
   });
   return { results: log.results, completedAt: log.completedAt };
+}
+
+/**
+ * Deletes the athlete's own log of a session: results, completion and read mark. The comment
+ * thread stays: comments belong to the session and the athlete, not to the log.
+ */
+export async function deleteLog(athleteId, sessionId) {
+  const { count } = await getPrisma().sessionLog.deleteMany({ where: { sessionId: requireId(sessionId), athleteId: requireId(athleteId) } });
+  if (!count) throw new CoachingError('not_found');
 }
 
 export async function addAthleteComment(athleteId, sessionId, body) {
