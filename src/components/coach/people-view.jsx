@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { bestRecord, formatValue, getCatalog, RMS } from '../../lib/catalog';
+import { bestRecord, formatValue, recordCatalog, RMS } from '../../lib/catalog';
 import { useAlert } from '../ui/alert';
 import Icon from '../ui/icon';
 import { Switch } from '../ui/controls';
@@ -165,7 +165,7 @@ function AthleteRecords({ athleteId, api }) {
   }, [athleteId, api]);
   if (error) return <p className="field-error" role="alert">{error}</p>;
   if (!records) return <p className="panel-note">Cargando PRs…</p>;
-  const rows = Object.values(getCatalog()).flatMap(({ type, groups }) => groups.flatMap((group) => group.moves.map((move) => {
+  const rows = Object.values(recordCatalog()).flatMap(({ type, groups }) => groups.flatMap((group) => group.moves.map((move) => {
     const bests = type === 'weight' ? RMS.map((rm) => [rm, bestRecord(records, move, rm)]).filter(([, best]) => best) : [[null, bestRecord(records, move)]].filter(([, best]) => best);
     return bests.length ? { move, type, bests } : null;
   }))).filter(Boolean);

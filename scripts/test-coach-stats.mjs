@@ -57,7 +57,7 @@ test('logged loads and the session board read what athletes wrote', () => {
   assert.deepEqual(loggedMovements(loads), [{ move: 'Back Squat', count: 3 }]);
   const board = sessionBoard(index, data.sessions[1], [ana, ben]);
   assert.deepEqual(board.map((row) => row.athlete.id), ['ana']);
-  assert.deepEqual([board[0].lines, board[0].scores], [[{ name: 'Back Squat', weight: 195, reps: 3 }], [{ name: 'Fran', type: 'time', value: 312 }]]);
+  assert.deepEqual([board[0].lines, board[0].scores], [[{ name: 'Back Squat', weight: 195, reps: 3, text: '195 lb × 3 reps' }], [{ name: 'Fran', type: 'time', value: 312 }]]);
   const untouched = sessionBoard(index, data.sessions[2], [ana])[0];
   assert.deepEqual([untouched.started, untouched.completedAt, untouched.lines], [false, null, []]);
 });

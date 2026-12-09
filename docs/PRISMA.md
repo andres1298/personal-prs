@@ -7,7 +7,7 @@ Prisma owns the application schema and server persistence. Supabase Auth owns id
 | Model | Purpose |
 | --- | --- |
 | `Profile` | A UUID supplied by verified Supabase Auth, optional display name, audit timestamps and when the member finished the guided tour (`null` for new members). |
-| `Movement` | Catalog slug (shared) or UUID (custom), name, category, group, measurement type and optional owner. `ownerId` null marks the shared catalog; otherwise the movement is private to that profile. |
+| `Movement` | Catalog slug (shared) or UUID (custom), name, category, group, measurement type, equipment and optional owner. `ownerId` null marks the shared catalog; otherwise the movement is private to that profile. Equipment (`BARBELL`, `DUMBBELL`, `KETTLEBELL`, `VEST`, `ROW`, `SKI`, `BIKE`, `AIRBIKE` or `NONE`) decides the fields of a programmed line; dumbbells and kettlebells keep a `defaultCount` (1 or 2) and machines a `defaultTarget` unit, enforced by CHECK constraints. The `WOD` category uses measurement type `NONE` and keeps no records. |
 | `HiddenMovement` | A shared movement a profile turned off for itself. Records are kept. |
 | `PersonalRecord` | UUIDv7, required profile/movement, decimal measurement, practice date, repetition maximum, notes. Legacy `videoUrl`/`videoId` columns remain but are unused. |
 

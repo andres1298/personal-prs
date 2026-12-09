@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { RMS, bestRecord, firstRm, getCatalog, moveInfo, num, repsGroups, toKg, weightGroups } from '../../lib/catalog';
 import { DEFAULT_PCT, PLATE_STYLE, computeLoad, plateOptions, round5, sum } from '../../lib/plates';
+import { percentFor } from '../../lib/workout-view';
 import Icon from '../ui/icon';
 import { List, Row } from '../ui/list';
 import { BackButton, LargeTitle, NavBar } from '../ui/nav-bar';
@@ -184,10 +185,10 @@ export function WeightCard({ ex, setEx, settings, records, editable = false }) {
     {ex.base > 0
       ? <div className="hero">
         {editable
-          ? <WeightField value={load.target} onCommit={(weight) => setEx({ pct: Math.max(settings.bar, weight) / ex.base * 100, ...resetAdj, sel: 0 })} />
+          ? <WeightField value={load.target} onCommit={(weight) => setEx({ pct: percentFor(Math.max(settings.bar, weight), ex.base), ...resetAdj, sel: 0 })} />
           : <div className="hero-weight display num" key={load.target}>{load.target}<small>lb</small></div>}
         <div className="hero-meta num">
-          <b>{num(adjusted || editable ? load.target / ex.base * 100 : ex.pct)}% de {num(ex.base)}</b>
+          <b>{num(adjusted || editable ? percentFor(load.target, ex.base, ex.pct) : ex.pct)}% de {num(ex.base)}</b>
           <span>{toKg(load.target)} kg</span>
         </div>
       </div>

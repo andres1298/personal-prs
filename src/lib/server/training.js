@@ -1,7 +1,8 @@
 import 'server-only';
 import { getPrisma } from './prisma.js';
 import { activeCoachIds, assertCoachOf, CoachingError, requireId } from './coaching.js';
-import { emptyResults, isDate, LIMITS, normalizeContent, normalizeResults } from '../training.js';
+import { equipmentLookup } from './movements.js';
+import { allItems, checkLineEquipment, checkLoggedWeights, emptyResults, isDate, LIMITS, normalizeContent, normalizeResults } from '../training.js';
 
 const MAX_RANGE_DAYS = 400;
 const ACTIVITY_DAYS = 14;
@@ -78,6 +79,8 @@ export async function saveSession(coachId, input, now = new Date()) {
   const content = normalizeContent(input.content);
   const data = { title: optionalText(input.title, LIMITS.title), notes: optionalText(input.notes, LIMITS.notes), content };
   const date = toDate(input.date);
+  // Dumbbell counts, machine targets and logging follow each known movement's equipment.
+  checkLineEquipment(content, await equipmentLookup(id, allItems(content).map((item) => item.movement)));
   return getPrisma().$transaction(async (tx) => {
     const target = await resolveTarget(tx, id, input.target);
     const existing = await tx.trainingSession.findFirst({ where: { coachId: id, ...target, date }, include: { logs: { where: { athleteId: { not: id } }, select: { completedAt: true } } } });
@@ -345,11 +348,16 @@ export async function saveLog(athleteId, sessionId, input, now = new Date()) {
   const prisma = getPrisma();
   const session = await visibleSession(prisma, id, sessionId);
   const key = { sessionId_athleteId: { sessionId: session.id, athleteId: id } };
-  // Finishing twice keeps the first time, which is the one the coach's activity shows.
-  if (data.completedAt) {
-    const existing = await prisma.sessionLog.findUnique({ where: key, select: { completedAt: true } });
-    if (existing?.completedAt) data.completedAt = existing.completedAt;
+  const existing = data.completedAt || data.results
+    ? await prisma.sessionLog.findUnique({ where: key, select: { completedAt: true, results: true } }) : null;
+  // Dumbbell and kettlebell weights come from their equipment's standard list or the coach's; saved ones stay.
+  if (data.results) {
+    const counted = allItems(session.content).filter((item) => item.count != null).map((item) => item.movement);
+    const equipmentOf = counted.length ? await equipmentLookup(session.coachId, counted, prisma) : () => undefined;
+    checkLoggedWeights(session.content, data.results, existing?.results, equipmentOf);
   }
+  // Finishing twice keeps the first time, which is the one the coach's activity shows.
+  if (data.completedAt && existing?.completedAt) data.completedAt = existing.completedAt;
   const log = await prisma.sessionLog.upsert({
     where: key, update: data, create: { sessionId: session.id, athleteId: id, results: emptyResults(), ...data },
   });

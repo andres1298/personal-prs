@@ -47,6 +47,18 @@ test('a movement outside the catalog gets its own group instead of falling back 
   assert.deepEqual(groupOf(options, 'Muscle Snatch').moves, ['Muscle Snatch']);
 });
 
+test('the programming-only WOD section is never offered, not even by name', () => {
+  setCatalog(null);
+  const plain = recordFormOptions(null);
+  assert.equal(plain.groups.some((group) => group.label.startsWith('WOD')), false);
+  const options = recordFormOptions('DB Thrusters');
+  assert.equal(options.refused, true);
+  assert.equal(options.hidden, false);
+  assert.equal(options.unknown, false);
+  assert.equal(count(options, 'DB Thrusters'), 0);
+  assert.equal(recordFormOptions('Snatch').refused, false);
+});
+
 test('the shared base catalog applies until the member catalog loads', () => {
   setCatalog(null);
   const options = recordFormOptions('Snatch');

@@ -16,9 +16,13 @@
 //   load.base for 'percent': { kind: 'pr', movement, rm } (movement null = the line's own)
 //             or { kind: 'item', itemId } (the weight logged on an earlier line of the session)
 //   log       whether the athlete records what they did; 'max' lines always do
+//   count     optional, dumbbell and kettlebell lines only: 1 or 2 units; `load` is then a 'weight' per unit
+//   target    optional, machine lines only: { unit: 'cal' | 'm' | 'time', value, women? } (time in seconds).
+//             It is the line's volume: such a line has no reps and no load
 // results: { items: { [itemId]: { weight?, reps? } }, blocks: { [blockId]: { value, reps? } } }
 //   a block's value is in its score's unit (seconds, reps, lb, calories, meters); for 'rounds' it is
-//   the full rounds and `reps` the extra repetitions of the unfinished one
+//   the full rounds and `reps` the extra repetitions of the unfinished one. On a dumbbell or
+//   kettlebell line `weight` is the lb of each unit, picked from STANDARD_WEIGHTS or the coach's.
 
 import { normalizeConfig, TIMER_TYPES } from './timer-engine.js';
 
@@ -27,6 +31,19 @@ export const SCORE_TYPES = ['none', 'time', 'rounds', 'reps', 'calories', 'dista
 export const BASE_RMS = [1, 3, 5];
 export const DIVISIONS = ['MEN', 'WOMEN'];
 export const LIMITS = { blocks: 12, items: 20, title: 80, notes: 2000, label: 80, reps: 16, comment: 2000, parts: 6, ladder: 10 };
+/** What a fixed weight (lb) and a percentage of a record accept. */
+export const WEIGHT_LIMITS = [1, 2000];
+export const PERCENT_LIMITS = [1, 200];
+/** Machine targets: what each unit accepts. Time is in seconds. */
+export const TARGET_LIMITS = { cal: [1, 999], m: [1, 42195], time: [5, 3600] };
+/**
+ * The weights an athlete picks from on a dumbbell or kettlebell line, the same for everyone (lb per
+ * unit). The coach's weight is offered too when it is not one of them.
+ */
+export const STANDARD_WEIGHTS = {
+  dumbbell: Array.from({ length: 20 }, (_, index) => 5 * (index + 1)),
+  kettlebell: [18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106],
+};
 /** Common rep ladders, offered as one-tap choices. */
 export const LADDER_PRESETS = [[21, 15, 9], [15, 12, 9], [12, 9, 6, 3], [10, 8, 6, 4, 2], [5, 4, 3, 2, 1], [1, 2, 3, 4, 5]];
 
@@ -63,10 +80,10 @@ function normalizeLoad(input, earlierItems) {
   const { type } = input;
   if (type === 'none' || type === 'max') return { type, value: null, base: null };
   if (type === 'weight') {
-    const women = input.women == null ? null : numberIn(input.women, 1, 2000, 'Women\'s weight');
-    return { type, value: numberIn(input.value, 1, 2000, 'Weight'), ...(women ? { women } : {}), base: null };
+    const women = input.women == null ? null : numberIn(input.women, ...WEIGHT_LIMITS, 'Women\'s weight');
+    return { type, value: numberIn(input.value, ...WEIGHT_LIMITS, 'Weight'), ...(women ? { women } : {}), base: null };
   }
-  const value = numberIn(input.value, 1, 200, 'Percentage');
+  const value = numberIn(input.value, ...PERCENT_LIMITS, 'Percentage');
   const base = input.base;
   if (isObject(base) && base.kind === 'item') {
     const itemId = id(base.itemId, 'Base line');
@@ -89,6 +106,20 @@ function normalizeParts(input) {
     return { reps: numberIn(Math.trunc(part.reps), 1, 99, 'Complex reps'), movement };
   });
   return parts.length >= 2 ? parts : null;
+}
+
+/** A machine's target: one unit, a whole value for men (or everyone) and optionally another for women. */
+function normalizeTarget(input) {
+  if (!isObject(input) || !Object.hasOwn(TARGET_LIMITS, input.unit)) fail('Unknown target unit.');
+  const [min, max] = TARGET_LIMITS[input.unit];
+  const whole = (value, field) => {
+    if (!Number.isInteger(value)) fail(`${field} must be a whole number.`);
+    return numberIn(value, min, max, field);
+  };
+  if (input.value == null) fail('A target needs a value.');
+  const value = whole(input.value, 'Target');
+  const women = input.women == null ? null : whole(input.women, 'Women\'s target');
+  return { unit: input.unit, value, ...(women ? { women } : {}) };
 }
 
 /** [12, 9, 6, 3] from "12-9-6-3" (dashes, commas or spaces), or null when it is not a ladder of two to ten steps. */
@@ -124,12 +155,28 @@ function normalizeItem(input, seen, earlierItems) {
   const load = normalizeLoad(input.load, earlierItems);
   if (load.type === 'percent' && load.base.kind === 'pr' && !load.base.movement && !movement) fail('A percentage needs a movement.');
   const parts = movement ? null : normalizeParts(input.parts);
+  const reps = text(input.reps, LIMITS.reps, 'Reps');
+  // Dumbbells and kettlebells: how many, and a fixed weight per unit (never a percentage of a record).
+  // Both come from a movement's equipment, so free text and a complex never carry them.
+  const count = input.count == null ? null : input.count;
+  if (count != null) {
+    if (count !== 1 && count !== 2) fail('A line uses one or two dumbbells or kettlebells.');
+    if (load.type !== 'none' && load.type !== 'weight') fail('Dumbbells and kettlebells take a weight in lb.');
+    if (!movement) fail('Only a dumbbell or kettlebell movement says how many.');
+  }
+  // A machine's target is the line's volume, so it replaces the reps, carries no load and logs no weight.
+  const target = input.target == null ? null : normalizeTarget(input.target);
+  if (target && (count != null || load.type !== 'none' || reps)) fail('A machine target replaces the reps and the load.');
+  if (target && !movement) fail('Only a machine movement takes a target.');
+  if (target && input.log === true) fail('A machine line logs no weight.');
   return {
     id: itemId, movement, label, ...(parts ? { parts } : {}),
     // One set is the same as none: only two or more are worth saying.
     sets: input.sets == null || Math.trunc(input.sets) === 1 ? null : numberIn(Math.trunc(input.sets), 1, 99, 'Sets'),
-    reps: text(input.reps, LIMITS.reps, 'Reps'),
+    reps,
     load,
+    ...(count != null ? { count } : {}),
+    ...(target ? { target } : {}),
     log: load.type === 'max' || input.log === true,
     notes: text(input.notes, LIMITS.notes, 'Notes'),
   };
@@ -196,6 +243,60 @@ export function normalizeResults(input) {
   return { items, blocks };
 }
 
+const COUNTED = ['dumbbell', 'kettlebell'];
+const MACHINES = ['row', 'ski', 'bike', 'airbike'];
+
+/**
+ * Checks that each line fits its movement's equipment, for the movements the server knows
+ * (`equipmentOf(name)` returns 'barbell', 'dumbbell', 'row'…, or undefined when it does not know
+ * the name): only dumbbells and kettlebells say how many, only a machine takes a target, and a
+ * machine line logs no weight. Lines of movements it does not know are left as they are, so content
+ * saved before a movement was deleted keeps saving. Throws TrainingInputError.
+ */
+export function checkLineEquipment(content, equipmentOf) {
+  for (const item of allItems(content)) {
+    const equipment = item.movement ? equipmentOf(item.movement) : undefined;
+    if (!equipment) continue;
+    if (item.count != null && !COUNTED.includes(equipment)) fail(`${item.movement} is not done with dumbbells or kettlebells.`);
+    if (item.target && !MACHINES.includes(equipment)) fail(`${item.movement} is not a machine: it takes no target.`);
+    if (MACHINES.includes(equipment) && (item.log || item.load.type !== 'none')) fail(`${item.movement} is a machine: it carries and logs no weight.`);
+  }
+}
+
+/** The weights an athlete may pick on a counted line: its equipment's list, or both lists when the equipment is unknown. */
+export function allowedWeights(equipment) {
+  return COUNTED.includes(equipment) ? STANDARD_WEIGHTS[equipment] : [...STANDARD_WEIGHTS.dumbbell, ...STANDARD_WEIGHTS.kettlebell];
+}
+
+/**
+ * Checks the weights an athlete logged on dumbbell and kettlebell lines (the ones with `count`): each
+ * new or changed one must be a standard weight of the line's equipment (`equipmentOf(name)`, as in
+ * checkLineEquipment; both lists when it is unknown) or one the coach wrote for the line. A weight
+ * that is already saved stays valid, so a later edit of the session never blocks saving other
+ * results. Throws TrainingInputError.
+ */
+export function checkLoggedWeights(content, results, previous = null, equipmentOf = () => undefined) {
+  for (const item of allItems(content)) {
+    if (item.count == null) continue;
+    const weight = results.items?.[item.id]?.weight;
+    if (weight == null || weight === previous?.items?.[item.id]?.weight) continue;
+    const coach = item.load?.type === 'weight' ? [item.load.value, item.load.women] : [];
+    if (!allowedWeights(item.movement ? equipmentOf(item.movement) : undefined).includes(weight) && !coach.includes(weight)) {
+      fail('Pick one of the standard weights.');
+    }
+  }
+}
+
+/**
+ * What an athlete logged on a line: "185 lb × 5 reps", "10 reps". On dumbbells and kettlebells the
+ * weight is per unit, so it says how many: "2 × 45 lb × 10 reps".
+ */
+export function itemResultText(item, result) {
+  const weight = result?.weight != null ? `${item.count ? `${item.count} × ` : ''}${result.weight} lb` : null;
+  const reps = result?.reps != null ? `${result.reps} reps` : null;
+  return [weight, reps].filter(Boolean).join(' × ');
+}
+
 const SCORE_UNITS = { reps: 'reps', calories: 'cal', distance: 'm', weight: 'lb' };
 
 /** A block result as text: "12:05", "5 rondas + 12 reps", "42 cal", "2150 m". */
@@ -241,18 +342,36 @@ export const allItems = (content) => content.blocks.flatMap((block) => block.ite
 export const itemName = (item) => item.movement || item.label;
 export const hasLogging = (content) => content.blocks.some((block) => block.score !== 'none' || block.items.some((item) => item.log));
 
-/** "5 × 3", "3 series", "8 reps" or '' from a line's sets and reps. A single set says nothing and is left out. */
+/** A machine target's value as written: "20", "1000", or "2:00" for a time. */
+export const targetValueText = (value, unit) => (unit === 'time'
+  ? `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}` : String(value));
+
+/** "20 / 15 cal", "1000 m", "2:00" from a machine line's target. */
+export function targetText(target) {
+  const unit = { cal: ' cal', m: ' m', time: '' }[target.unit];
+  const women = target.women ? ` / ${targetValueText(target.women, target.unit)}` : '';
+  return `${targetValueText(target.value, target.unit)}${women}${unit}`;
+}
+
+/** "5 × 3", "3 series", "8 reps", "20 / 15 cal" or '' from a line's sets and reps, or its machine target. A single set says nothing and is left out. */
 export function volumeText(item) {
+  if (item.target) return `${item.sets > 1 ? `${item.sets} × ` : ''}${targetText(item.target)}`;
   const sets = item.sets > 1 ? item.sets : null;
   if (sets && item.reps) return `${sets} × ${item.reps}`;
   if (sets) return `${sets} series`;
   return item.reps ? `${item.reps} ${/^\d+$/.test(item.reps) ? (item.reps === '1' ? 'rep' : 'reps') : ''}`.trim() : '';
 }
 
-/** How the coach wrote the load, without anyone's numbers: "75 % de 1RM", "185 lb", "Máximo del día". */
+/**
+ * How the coach wrote the load, without anyone's numbers: "75 % de 1RM", "185 lb", "Máximo del día".
+ * Dumbbells and kettlebells say how many, always: "2 × 50 / 35 lb", "1 × 53 lb".
+ */
 export function loadText(item, content) {
   const { type, value, base } = item.load;
-  if (type === 'weight') return item.load.women ? `${value} / ${item.load.women} lb` : `${value} lb`;
+  if (type === 'weight') {
+    const weight = item.load.women ? `${value} / ${item.load.women} lb` : `${value} lb`;
+    return item.count ? `${item.count} × ${weight}` : weight;
+  }
   if (type === 'max') return 'Máximo del día';
   if (type !== 'percent') return '';
   if (base.kind === 'item') {
@@ -289,7 +408,8 @@ export function resolveLoad(item, results, bestOf, division = null) {
  * repetitions (logged, or the ones prescribed), and must beat `bestOf(movement, rm)`.
  */
 export function recordCandidate(item, result, bestOf) {
-  if (!item.movement || !(result?.weight > 0)) return null;
+  // A dumbbell or kettlebell weight is per unit: never a lift's record.
+  if (!item.movement || item.count != null || !(result?.weight > 0)) return null;
   const reps = result.reps ?? (/^\d+$/.test(item.reps) ? Number(item.reps) : item.load.type === 'max' ? 1 : null);
   if (!BASE_RMS.includes(reps)) return null;
   const best = bestOf(item.movement, reps);

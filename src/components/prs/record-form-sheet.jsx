@@ -21,9 +21,12 @@ const valueText = (record) => (record ? (moveInfo(record.move).type === 'time' ?
 function RecordForm({ initial, onSave, onDelete, formId, onSavingChange }) {
   const alert = useAlert();
   const editing = initial.record;
-  const [move, setMove] = useState(editing?.move || initial.move || firstMove());
   // Built from the requested (or edited) movement once, so it stays offered after picking another one.
+  // It leaves out the programming-only WOD section.
   const [options] = useState(() => recordFormOptions(editing?.move || initial.move));
+  // A programming-only movement keeps no records, so the form starts on the first one instead.
+  const requested = options.refused ? null : initial.move;
+  const [move, setMove] = useState(editing?.move || requested || firstMove());
   const [value, setValue] = useState(valueText(editing));
   const [rm, setRm] = useState(editing?.rm || initial.rm || 1);
   const [date, setDate] = useState(editing?.date || today());
@@ -87,7 +90,7 @@ function RecordForm({ initial, onSave, onDelete, formId, onSavingChange }) {
       </label>
     </div>
     {invalid && <p className="field-error" role="alert">{FIELD[type].error}</p>}
-    {options.hidden && move === initial.move && <p className="field-note">Tenías {move} oculto en tus movimientos. Al guardar vuelve a mostrarse.</p>}
+    {options.hidden && move === requested && <p className="field-note">Tenías {move} oculto en tus movimientos. Al guardar vuelve a mostrarse.</p>}
     {type === 'weight' && <SegmentedControl label="Repeticiones máximas" value={rm} onChange={setRm}
       options={RMS.map((n) => ({ value: n, label: `${n}RM` }))} />}
     <div className="list form-group">

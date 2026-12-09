@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { bestRecord, moveInfo } from '../../lib/catalog';
 import {
-  allItems, formatScore, itemName, ladderText, LIMITS, newBlock, newItem, resolveLoad, volumeText,
+  allItems, formatScore, itemName, itemResultText, ladderText, LIMITS, newBlock, newItem, PERCENT_LIMITS, resolveLoad, TARGET_LIMITS, targetValueText, volumeText, WEIGHT_LIMITS,
 } from '../../lib/training';
 import { useAlert } from '../ui/alert';
 import { SegmentedControl } from '../ui/controls';
@@ -11,6 +11,8 @@ import Icon from '../ui/icon';
 import LineEditor, { Choice } from './line-editor';
 import { blockColor, PlanPreview } from '../plan/plan-view';
 import BlockFormat, { commonValue, formatOf, TIMED } from './block-format';
+import NewMovementSheet from '../movements/new-movement-sheet';
+import { loadHint, targetFits } from '../../lib/line-editing';
 
 const SCORE_OPTIONS = [{ value: 'none', label: 'Nada' }, { value: 'time', label: 'Tiempo' }, { value: 'rounds', label: 'Rondas + reps' }, { value: 'reps', label: 'Repeticiones' }, { value: 'calories', label: 'Calorías' }, { value: 'distance', label: 'Metros' }, { value: 'weight', label: 'Peso' }];
 const letter = (index) => String.fromCharCode(65 + index);
@@ -46,6 +48,8 @@ export default function SessionEditor({ date, session, targetName, group, athlet
   // The line just added takes the keyboard, so a block is typed line after line.
   const [focusId, setFocusId] = useState(null);
   const [previewing, setPreviewing] = useState(false);
+  // A free-text line being made into a movement: { blockId, itemId, name }.
+  const [creating, setCreating] = useState(null);
   useEffect(() => { window.scrollTo({ top: 0 }); }, []);
   // Leaving the site with unsaved work asks first, as leaving the page does.
   useEffect(() => {
@@ -86,7 +90,7 @@ export default function SessionEditor({ date, session, targetName, group, athlet
   useEffect(() => {
     // Escape closes an open help bubble or alert first, not the editor.
     const onKey = (event) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.alert-root, .info-tip-bubble')) close();
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.alert-root, .info-tip-bubble, .sheet-root')) close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -96,13 +100,46 @@ export default function SessionEditor({ date, session, targetName, group, athlet
     // Lines left without a name are dropped instead of blocking the save.
     // So are the parts of a complex that never got their movement.
     // A weight or percentage left empty means the line carries no load.
+    // So is a machine target left empty.
+    // Before that, what was typed but cannot be saved stops the save and names its line.
+    const named = draft.content.blocks.flatMap((block) => block.items).filter((item) => item.movement || item.label.trim());
+    const ladderOnly = named.find((item) => item.movement && item.target?.fromReps && item.target.value == null && item.target.women == null);
+    if (ladderOnly) {
+      await alert({ title: 'Falta una meta', message: `«${itemName(ladderOnly)}» tenía «${ladderOnly.target.fromReps}» en reps. Una máquina usa una meta en cal, m o tiempo: escríbela, o elige otro movimiento.` });
+      return;
+    }
+    const badLoad = named.find((item) => loadHint(item.load));
+    if (badLoad) {
+      const percent = badLoad.load.type === 'percent';
+      const [min, max] = percent ? PERCENT_LIMITS : WEIGHT_LIMITS;
+      await alert({ title: percent ? 'Revisa el porcentaje' : 'Revisa el peso', message: `${percent ? 'El porcentaje' : 'El peso'} de «${itemName(badLoad)}» debe ser un número entre ${min} y ${max} ${percent ? '%' : 'lb'}.` });
+      return;
+    }
     const content = { blocks: draft.content.blocks.map((block) => ({
       ...block,
       items: block.items.filter((item) => item.movement || item.label.trim())
         .map((item) => (item.parts ? { ...item, parts: item.parts.filter((part) => part.movement) } : item))
         .map((item) => (['weight', 'percent'].includes(item.load.type) && !(item.load.value > 0) && !(item.load.women > 0)
-          ? { ...item, load: { type: 'none', value: null, base: null } } : item)),
+          ? { ...item, load: { type: 'none', value: null, base: null } } : item))
+        .map((item) => (item.target && item.target.value == null && item.target.women == null ? { ...item, target: undefined } : item))
+        // Free text keeps a movement's count or target only while its name is being retyped.
+        .map((item) => (!item.movement && (item.count != null || item.target) ? { ...item, count: undefined, target: undefined } : item)),
     })) };
+    const items = content.blocks.flatMap((block) => block.items);
+    const targetless = items.find((item) => item.target && item.target.value == null);
+    if (targetless) {
+      await alert({ title: 'Falta una meta', message: `«${itemName(targetless)}» tiene meta para chicas pero no para chicos. Escribe las dos, o solo la primera si es la misma para todos.` });
+      return;
+    }
+    const outside = items.find((item) => item.target && [item.target.value, item.target.women].some((value) => value != null
+      && !targetFits(value, item.target.unit)));
+    if (outside) {
+      const [min, max] = TARGET_LIMITS[outside.target.unit];
+      const range = outside.target.unit === 'time' ? `un tiempo en m:ss entre ${targetValueText(min, 'time')} y ${targetValueText(max, 'time')}`
+        : `un número entero entre ${min} y ${max} ${outside.target.unit === 'cal' ? 'cal' : 'm'}`;
+      await alert({ title: 'Revisa la meta', message: `La meta de «${itemName(outside)}» debe ser ${range}.` });
+      return;
+    }
     const incomplete = content.blocks.flatMap((block) => block.items).find((item) => item.load.type === 'weight' && !(item.load.value > 0));
     if (incomplete) {
       await alert({ title: 'Falta un peso', message: `«${itemName(incomplete)}» tiene peso para chicas pero no para chicos. Escribe los dos, o solo el primero si es el mismo para todos.` });
@@ -138,14 +175,13 @@ export default function SessionEditor({ date, session, targetName, group, athlet
     catch (err) { await alert({ title: 'No se pudo borrar', message: err.message }); }
   }
 
-  async function createMovement(blockId, item) {
-    try {
-      const { movement } = await api.send('/api/movements', 'POST', { name: item.label.trim(), category: 'LIFT' });
-      await api.reloadMovements();
-      patchItem(blockId, item.id, { movement: movement.name, label: '' });
-    } catch (err) {
-      await alert({ title: 'No se pudo crear el movimiento', message: err.message });
-    }
+  // The sheet asks for the section and the equipment; the line then takes the new movement and its fields.
+  async function createMovement(input) {
+    const { movement } = await api.send('/api/movements', 'POST', input);
+    await api.reloadMovements();
+    const { blockId, itemId } = creating;
+    const item = allItems(draft.content).find((other) => other.id === itemId);
+    patchItem(blockId, itemId, { movement: movement.name, label: '', ...newMovementFields(movement, item) });
   }
   const patchItem = (blockId, itemId, patch) => setBlocks((blocks) => blocks.map((block) => (block.id !== blockId ? block
     : { ...block, items: block.items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)) })));
@@ -223,7 +259,7 @@ export default function SessionEditor({ date, session, targetName, group, athlet
               onEnter={() => addLine(block, block.items.indexOf(item) + 1)}
               onMove={(direction) => patchBlock(block.id, { items: swap(block.items, block.items.indexOf(item), direction) })}
               onRemove={() => patchBlock(block.id, { items: block.items.filter((other) => other.id !== item.id) })}
-              onCreateMovement={() => createMovement(block.id, item)} />;
+              onCreateMovement={() => setCreating({ blockId: block.id, itemId: item.id, name: item.label.trim() })} />;
             earlier.push(item);
             return row;
           });
@@ -274,6 +310,8 @@ export default function SessionEditor({ date, session, targetName, group, athlet
       </footer>}
     </section>
 
+    <NewMovementSheet preset={creating && { name: creating.name, tab: 'WOD', programming: true }} onClose={() => setCreating(null)} onCreate={createMovement} />
+
     {previewing && canPreview && <aside className="editor-aside" aria-label="Vista previa">
       <div className="preview-bar">
         <p><b>Así lo verá {previewName ?? 'un atleta sin PRs registrados'}</b>{dirty ? ' · incluye lo que aún no guardas' : ''}</p>
@@ -285,6 +323,24 @@ export default function SessionEditor({ date, session, targetName, group, athlet
       {!draft.published && <p className="line-hint">Está oculta: tus atletas no la ven hasta que la hagas visible.</p>}
     </aside>}
   </div>;
+}
+
+/** A just-created movement's fields on its line, before the catalog has reloaded: its count or its target. */
+function newMovementFields(movement, item) {
+  const fixedOnly = item && (item.load.type === 'percent' || item.load.type === 'max') ? { load: { type: 'none', value: null, base: null } } : {};
+  // The free text's plain weight was not per dumbbell: the coach writes it again.
+  if (movement.equipment === 'dumbbell' || movement.equipment === 'kettlebell') {
+    return { count: movement.defaultCount ?? 1, ...(item?.load.type === 'weight' ? { load: { type: 'none', value: null, base: null } } : fixedOnly) };
+  }
+  if (movement.equipment === 'vest') return fixedOnly;
+  if (movement.equipment === 'none') return { load: { type: 'none', value: null, base: null } };
+  if (['row', 'ski', 'bike', 'airbike'].includes(movement.equipment)) {
+    const unit = movement.defaultTarget ?? 'cal';
+    const reps = item?.reps.trim() ?? '';
+    const value = /^\d+$/.test(reps) ? Number(reps) * (unit === 'time' ? 60 : 1) : null;
+    return { target: { unit, value, women: null, ...(reps && value == null ? { fromReps: reps } : {}) }, reps: '', load: { type: 'none', value: null, base: null }, log: false };
+  }
+  return {};
 }
 
 const VISIBILITY = [
@@ -351,7 +407,7 @@ function Results({ sessionId, content, focusAthleteId, api }) {
         const result = athlete.results.items[item.id];
         return <p className="result-line" key={item.id}>
           <span>{itemName(item)} <small>{volumeText(item)}</small></span>
-          <b className="num">{[result.weight != null && `${result.weight} lb`, result.reps != null && `${result.reps} reps`].filter(Boolean).join(' × ')}</b>
+          <b className="num">{itemResultText(item, result)}</b>
         </p>;
       })}
       {scores.map((block) => <p className="result-line" key={block.id}>

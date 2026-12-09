@@ -15,6 +15,8 @@ enum MeasurementType {
   TIME
   // Maximum unbroken repetitions (gymnastics); higher is better.
   REPS
+  // Programming only (the WOD section): no personal records.
+  NONE
 }
 
 enum MovementCategory {
@@ -22,6 +24,30 @@ enum MovementCategory {
   CARDIO
   BENCHMARK
   GYMNASTICS
+  // Movements for programming workouts (dumbbells, kettlebells, vest, machines); no records.
+  WOD
+}
+
+// What a movement is done with. It decides which fields a programmed line has: a barbell
+// load (lb or % of a record), dumbbells or kettlebells (count and weight per unit), a vest
+// weight, or a machine target (calories, meters or time) instead of reps.
+enum Equipment {
+  NONE
+  BARBELL
+  DUMBBELL
+  KETTLEBELL
+  VEST
+  ROW
+  SKI
+  BIKE
+  AIRBIKE
+}
+
+// The unit a machine's target starts in when the movement is programmed.
+enum TargetUnit {
+  CALORIES
+  METERS
+  TIME
 }
 
 // Which of a session's fixed weights an athlete loads when the coach wrote one for each.
@@ -92,6 +118,11 @@ model Movement {
   category        MovementCategory
   groupName       String
   measurementType MeasurementType
+  equipment       Equipment        @default(NONE)
+  // Dumbbells or kettlebells a line starts with (1 or 2); null for other equipment.
+  defaultCount    Int?             @db.SmallInt
+  // Unit a machine line's target starts in; null for other equipment.
+  defaultTarget   TargetUnit?
   // Null marks the shared catalog; otherwise the movement is private to its owner.
   ownerId         String?          @db.Uuid
   records         PersonalRecord[]

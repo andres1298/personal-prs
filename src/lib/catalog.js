@@ -1,6 +1,7 @@
 // Movement catalog, units and formatting shared by the client views. Pure: no DOM.
 // type: 'weight' (lb, higher is better, with 1RM/3RM/5RM) | 'time' (seconds, lower is better)
-//       | 'reps' (maximum unbroken repetitions, higher is better)
+//       | 'reps' (maximum unbroken repetitions, higher is better) | 'none' (programming only, no records)
+// equipment: what the movement is done with; it decides the fields of a programmed line (see EQUIPMENT).
 
 export const LB_TO_KG = 0.45359237;
 export const RMS = [1, 3, 5];
@@ -29,7 +30,67 @@ const BASE_CATALOG = {
       'Strict HSPU', 'Kipping HSPU', 'Double-Unders', 'Pistols',
     ] },
   ] },
+  // Programming only: no records, so it stays out of Records, Execute and the quick upload.
+  WOD: { type: 'none', groups: [
+    { name: 'Mancuernas', color: '--b-blue', moves: ['DB Snatch', 'DB Clean & Jerk', 'DB Thrusters', 'DB Front Squats', 'DB Push Press', 'DB Box Step-overs', 'DB Walking Lunges', 'Devil Press'] },
+    { name: 'Kettlebells', color: '--b-lilac', moves: ['KB Swings', 'American KB Swings', 'Goblet Squats', 'KB Snatch', 'KB Deadlift', 'Turkish Get-up'] },
+    { name: 'Chaleco', color: '--b-pink', moves: ['Lunges con chaleco', 'Pull-ups con chaleco', 'Push-ups con chaleco', 'Air Squats con chaleco'] },
+    { name: 'Máquinas', color: '--b-cyan', moves: ['Row', 'Ski', 'Bike', 'Air bike'] },
+  ] },
 };
+
+/**
+ * What a movement is done with. `kind` decides the line's fields: 'barbell' (lb or % of a record, plate
+ * calculator), 'unit' (dumbbells or kettlebells: 1× or 2× and lb per unit), 'vest' (lb), 'machine'
+ * (a target in calories, meters or time instead of reps) or 'none' (no load).
+ */
+export const EQUIPMENT = {
+  barbell: { label: 'Barra', kind: 'barbell', icon: 'barbell' },
+  dumbbell: { label: 'Mancuerna', kind: 'unit', icon: 'dumbbell', pair: 'dumbbellPair', one: 'mancuerna', many: 'mancuernas' },
+  kettlebell: { label: 'Kettlebell', kind: 'unit', icon: 'kettlebell', pair: 'kettlebellPair', one: 'kettlebell', many: 'kettlebells' },
+  vest: { label: 'Chaleco', kind: 'vest', icon: 'vest' },
+  row: { label: 'Remo', kind: 'machine', icon: 'rower' },
+  ski: { label: 'Ski', kind: 'machine', icon: 'skiErg' },
+  bike: { label: 'Bike', kind: 'machine', icon: 'bike' },
+  airbike: { label: 'Air bike', kind: 'machine', icon: 'airBike' },
+  none: { label: 'Ninguno', kind: 'none', icon: 'person' },
+};
+export const EQUIPMENT_KEYS = ['none', 'barbell', 'dumbbell', 'kettlebell', 'vest', 'row', 'ski', 'bike', 'airbike'];
+/** What a Lift movement can be done with: its record is a weight, so it is loaded and never a machine. */
+export const LIFT_EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'vest'];
+/** A machine's target unit: 'time' is in seconds and reads as m:ss, without a unit. */
+export const TARGET_UNITS = {
+  cal: { label: 'cal', long: 'Calorías' },
+  m: { label: 'm', long: 'Metros' },
+  time: { label: '', long: 'Tiempo' },
+};
+export const TARGET_UNIT_KEYS = ['cal', 'm', 'time'];
+
+// The shared WOD movements' equipment and preset: kept in step with prisma/catalog.mjs.
+const BASE_GEAR = {
+  'DB Snatch': ['dumbbell', 1], 'DB Clean & Jerk': ['dumbbell', 1], 'DB Thrusters': ['dumbbell', 2], 'DB Front Squats': ['dumbbell', 2],
+  'DB Push Press': ['dumbbell', 2], 'DB Box Step-overs': ['dumbbell', 2], 'DB Walking Lunges': ['dumbbell', 2], 'Devil Press': ['dumbbell', 2],
+  'KB Swings': ['kettlebell', 1], 'American KB Swings': ['kettlebell', 1], 'Goblet Squats': ['kettlebell', 1], 'KB Snatch': ['kettlebell', 1],
+  'KB Deadlift': ['kettlebell', 1], 'Turkish Get-up': ['kettlebell', 1],
+  'Lunges con chaleco': ['vest'], 'Pull-ups con chaleco': ['vest'], 'Push-ups con chaleco': ['vest'], 'Air Squats con chaleco': ['vest'],
+  Row: ['row', 'm'], Ski: ['ski', 'cal'], Bike: ['bike', 'cal'], 'Air bike': ['airbike', 'cal'],
+};
+
+/** { equipment, defaultCount, defaultTarget } from a preset: lifts are on a barbell, other sections carry nothing. */
+function gearOf(name, tab, row = null) {
+  const [baseEquipment, preset] = BASE_GEAR[name] ?? [];
+  const stored = EQUIPMENT[row?.equipment] ? row.equipment : null;
+  // A lift is always loaded: without equipment it is on a barbell.
+  const equipment = tab === 'Lift' && (!stored || stored === 'none') ? 'barbell' : stored ?? baseEquipment ?? (tab === 'Lift' ? 'barbell' : 'none');
+  const kind = EQUIPMENT[equipment].kind;
+  const count = row ? row.defaultCount : preset;
+  const target = row ? row.defaultTarget : preset;
+  return {
+    equipment,
+    defaultCount: kind === 'unit' ? (count === 2 ? 2 : 1) : null,
+    defaultTarget: kind === 'machine' ? (TARGET_UNITS[target] ? target : 'cal') : null,
+  };
+}
 
 export const DEMO_RECORDS = [
   { move: 'Back Squat', value: 225, rm: 1, date: '2025-11-10' },
@@ -50,14 +111,15 @@ export const DEMO_RECORDS = [
   { move: 'Double-Unders', value: 75, date: '2026-07-30' },
 ];
 
-const OTHER = { tab: null, type: 'weight', group: { name: 'Otros', color: '--b-gray', moves: [] } };
+// Free text or a movement the catalog does not know: no equipment, so the line keeps the plain weight fields.
+const OTHER = { tab: null, type: 'weight', group: { name: 'Otros', color: '--b-gray', moves: [] }, equipment: null, defaultCount: null, defaultTarget: null };
 
 /* ---------- Active catalog ---------- */
 // The catalog depends on the member (own movements, shared ones turned off), but the
 // query helpers below are called from many views. The app sets the member's catalog
 // once per render with setCatalog; until then the shared base catalog applies.
 // `info` also knows turned-off movements, so their history keeps its unit and group.
-const TABS = { LIFT: 'Lift', CARDIO: 'Cardio', BENCHMARK: 'Benchmarks', GYMNASTICS: 'Gymnastics' };
+const TABS = { LIFT: 'Lift', CARDIO: 'Cardio', BENCHMARK: 'Benchmarks', GYMNASTICS: 'Gymnastics', WOD: 'WOD' };
 export const TAB_CATEGORIES = Object.fromEntries(Object.entries(TABS).map(([category, tab]) => [tab, category]));
 export const CUSTOM_GROUP = { name: 'Mis movimientos', color: '--b-lilac' };
 // Own movements created before categories existed are stored under this group.
@@ -74,9 +136,13 @@ function customColor(name) {
 const BASE_GROUPS = new Map(Object.values(BASE_CATALOG).flatMap(({ groups }) => groups.map((group) => [group.name, group])));
 const BASE_ORDER = new Map(Object.values(BASE_CATALOG).flatMap(({ groups }) => groups.flatMap((group) => group.moves)).map((move, index) => [move, index]));
 
-function indexCatalog(catalog) {
+function indexCatalog(catalog, rows = new Map()) {
   const info = new Map();
-  for (const tab in catalog) for (const group of catalog[tab].groups) for (const move of group.moves) info.set(move, { tab, type: catalog[tab].type, group });
+  for (const tab in catalog) {
+    for (const group of catalog[tab].groups) {
+      for (const move of group.moves) info.set(move, { tab, type: catalog[tab].type, group, ...gearOf(move, tab, rows.get(move)) });
+    }
+  }
   return { catalog, info };
 }
 
@@ -84,7 +150,7 @@ let active = indexCatalog(BASE_CATALOG);
 
 /**
  * Builds a member's catalog from /api/movements rows
- * ({ name, category, groupName, measurementType, custom, hidden }).
+ * ({ name, category, groupName, measurementType, custom, hidden, equipment, defaultCount, defaultTarget }).
  * Shared movements keep the base order; new ones follow. Hidden ones leave the catalog
  * but stay known to moveInfo. Own movements join the group they were created in, which
  * may be a shared group or one of the member's own; older ones share "Mis movimientos".
@@ -108,7 +174,8 @@ export function buildCatalog(movements) {
     group.moves.push(movement.name);
     if (movement.hidden) group.hidden.add(movement.name);
   }
-  const info = indexCatalog(full).info;
+  // Rows kept on the device from before equipment existed take it from the section, as before.
+  const info = indexCatalog(full, new Map(movements.filter((movement) => movement.equipment).map((movement) => [movement.name, movement]))).info;
   const visible = {};
   for (const tab in full) {
     visible[tab] = { type: full[tab].type, groups: full[tab].groups
@@ -124,30 +191,41 @@ export function setCatalog(next) {
 
 export const getCatalog = () => active.catalog;
 export const CATALOG_TABS = Object.keys(BASE_CATALOG);
+/** Sections that keep records: every one but the programming-only WOD. */
+export const RECORD_TABS = CATALOG_TABS.filter((tab) => BASE_CATALOG[tab].type !== 'none');
+/** The member's catalog without the programming-only sections, for Records. */
+export const recordCatalog = () => Object.fromEntries(RECORD_TABS.map((tab) => [tab, active.catalog[tab]]));
 
 export function moveInfo(move) {
   return active.info.get(move) ?? OTHER;
 }
+
+/** The movement's equipment key ('dumbbell', 'row'…), or null for free text and unknown movements. */
+export const equipmentOf = (move) => (move ? moveInfo(move).equipment : null);
+/** The equipment's kind ('barbell', 'unit', 'vest', 'machine', 'none'), or null without equipment. */
+export const equipmentKind = (move) => EQUIPMENT[equipmentOf(move)]?.kind ?? null;
 
 /**
  * The movement choices of the record form, as [{ key, label, moves }], and the state of the
  * requested movement. A movement asked for by name (the plan's "Agrega tu 1RM de Snatch") is
  * always offered, so the form never shows one movement and saves another: one the member
  * turned off joins its group ({ hidden: true }), and one outside their catalog gets its own
- * group ({ unknown: true }).
+ * group ({ unknown: true }). The programming-only sections keep no records, so they are never
+ * offered, not even when asked for by name ({ refused: true }): the form starts on another movement.
  */
 export function recordFormOptions(move, { catalog, info } = active) {
-  const groups = Object.entries(catalog).flatMap(([tab, category]) => category.groups.map((group) =>
+  const groups = Object.entries(catalog).filter(([, category]) => category.type !== 'none').flatMap(([tab, category]) => category.groups.map((group) =>
     ({ key: `${tab}-${group.name}`, label: `${tab} · ${group.name}`, tab, name: group.name, moves: group.moves })));
-  const listed = !move || groups.some((group) => group.moves.includes(move));
-  if (listed) return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: false, unknown: false };
-  const known = info.get(move);
+  const known = move ? info.get(move) : null;
+  const refused = known?.type === 'none';
+  const listed = !move || refused || groups.some((group) => group.moves.includes(move));
+  if (listed) return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: false, unknown: false, refused };
   const tab = known?.tab ?? null;
   const name = known?.group.name ?? OTHER.group.name;
   const index = groups.findIndex((group) => group.tab === tab && group.name === name);
   if (index >= 0) groups[index] = { ...groups[index], moves: [...groups[index].moves, move] };
   else groups.push({ key: `${tab ?? 'other'}-${name}`, label: tab ? `${tab} · ${name}` : name, moves: [move] });
-  return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: Boolean(known), unknown: !known };
+  return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: Boolean(known), unknown: !known, refused: false };
 }
 
 const groupsOfType = (type) => Object.values(active.catalog).filter((c) => c.type === type).flatMap((c) => c.groups);
