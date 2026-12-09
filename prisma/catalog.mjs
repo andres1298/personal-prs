@@ -57,8 +57,13 @@ export const movementCatalog = [
     }))),
 ];
 
+// Interactive transaction: the default 5 s limit is too short for the full catalog over a remote DB.
+export const seedTransactionOptions = { maxWait: 10_000, timeout: 120_000 };
+
 export async function seedMovements(prisma) {
-  await prisma.$transaction(movementCatalog.map((movement) => prisma.movement.upsert({
-    where: { id: movement.id }, create: movement, update: movement,
-  })));
+  await prisma.$transaction(async (tx) => {
+    for (const movement of movementCatalog) {
+      await tx.movement.upsert({ where: { id: movement.id }, create: movement, update: movement });
+    }
+  }, seedTransactionOptions);
 }
