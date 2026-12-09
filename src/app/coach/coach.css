@@ -176,6 +176,15 @@
   .visibility button { padding: 0 9px; }
   .visibility button[aria-checked="false"] span { display: none; }
 }
+/* On the narrowest phones the two controls do not fit side by side: each takes a full row with 44px targets and both visibility names. */
+@media (max-width: 420px) {
+  .editor-bar { flex-wrap: wrap; }
+  .editor-main > .editor-bar > .segmented { flex-basis: 100%; max-width: none; min-height: 52px; }
+  .editor-main > .editor-bar > .segmented button { min-height: 44px; padding: 0 4px; }
+  .editor-bar > .visibility { flex: 1 1 100%; }
+  .visibility button { flex: 1; min-height: 44px; }
+  .visibility button[aria-checked="false"] span { display: inline; }
+}
 .editor-foot .nav-text:not(.strong) { background: var(--surface); }
 /* The phone is as tall as its content, up to the window: past that it scrolls inside. */
 .editor-aside { position: sticky; top: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; max-height: calc(100dvh - 48px); }
@@ -544,6 +553,15 @@ span.line-unit:hover { background: none; color: var(--ink2); }
   .block-score { justify-items: start; }
   .line[data-open="true"] { padding: 14px; }
   .coach-logout { display: none; }
+}
+
+/* Five bar items must fit 320px: tighter spacing, and "Mi entrenamiento" wraps onto two lines instead of widening the bar. */
+@media (max-width: 400px) {
+  .coach-side { gap: 2px; padding-inline: 6px; }
+  .coach-nav { grid-auto-columns: minmax(max-content, 1fr); gap: 2px; }
+  .coach-nav button, .coach-exit { padding: 0 2px; font-size: 10px; }
+  .coach-exit { width: auto; flex: none; }
+  .coach-exit span { text-align: center; line-height: 1.1; }
 }
 
 /* ---------- Progress: the coach's analysis page ---------- */
