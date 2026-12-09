@@ -205,6 +205,29 @@ export const equipmentOf = (move) => (move ? moveInfo(move).equipment : null);
 /** The equipment's kind ('barbell', 'unit', 'vest', 'machine', 'none'), or null without equipment. */
 export const equipmentKind = (move) => EQUIPMENT[equipmentOf(move)]?.kind ?? null;
 
+/**
+ * The movement choices of the record form, as [{ key, label, moves }], and the state of the
+ * requested movement. A movement asked for by name (the plan's "Agrega tu 1RM de Snatch") is
+ * always offered, so the form never shows one movement and saves another: one the member
+ * turned off joins its group ({ hidden: true }), and one outside their catalog gets its own
+ * group ({ unknown: true }). The programming-only sections keep no records, so they are never
+ * offered, not even when asked for by name ({ refused: true }): the form starts on another movement.
+ */
+export function recordFormOptions(move, { catalog, info } = active) {
+  const groups = Object.entries(catalog).filter(([, category]) => category.type !== 'none').flatMap(([tab, category]) => category.groups.map((group) =>
+    ({ key: `${tab}-${group.name}`, label: `${tab} · ${group.name}`, tab, name: group.name, moves: group.moves })));
+  const known = move ? info.get(move) : null;
+  const refused = known?.type === 'none';
+  const listed = !move || refused || groups.some((group) => group.moves.includes(move));
+  if (listed) return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: false, unknown: false, refused };
+  const tab = known?.tab ?? null;
+  const name = known?.group.name ?? OTHER.group.name;
+  const index = groups.findIndex((group) => group.tab === tab && group.name === name);
+  if (index >= 0) groups[index] = { ...groups[index], moves: [...groups[index].moves, move] };
+  else groups.push({ key: `${tab ?? 'other'}-${name}`, label: tab ? `${tab} · ${name}` : name, moves: [move] });
+  return { groups: groups.map(({ key, label, moves }) => ({ key, label, moves })), hidden: Boolean(known), unknown: !known, refused: false };
+}
+
 const groupsOfType = (type) => Object.values(active.catalog).filter((c) => c.type === type).flatMap((c) => c.groups);
 export const weightGroups = () => groupsOfType('weight');
 export const repsGroups = () => groupsOfType('reps');

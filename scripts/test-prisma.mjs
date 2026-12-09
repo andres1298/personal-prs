@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../src/lib/server/prisma.js';
 import {
-  completeTour, createRecord, deleteRecord, hasPendingTour, listRecords, toLegacyRecord, updateRecord, upsertProfile,
+  completeTour, createRecord, deleteRecord, hasPendingTour, listRecords, RecordInputError, RecordNotFoundError, toLegacyRecord, updateRecord, upsertProfile,
 } from '../src/lib/server/records.js';
 import {
   createMovement, deleteMovement, MovementConfirmationError, MovementForbiddenError, setMovementHidden,
@@ -42,21 +42,29 @@ try {
   assert.equal(created.value, '225.125');
   assert.equal(created.performedOn, input.performedOn);
   assert.deepEqual(toLegacyRecord(created), {
-    move: 'Back Squat', value: 225.125, date: input.performedOn, rm: 3,
+    id: created.id, move: 'Back Squat', value: 225.125, date: input.performedOn, rm: 3,
     notes: input.notes,
   });
   assert.equal((await listRecords(ownerId)).length, 1);
   assert.equal((await listRecords(otherId)).length, 0);
-  await assert.rejects(updateRecord(otherId, created.id, input));
-  await assert.rejects(deleteRecord(otherId, created.id));
+  // Another member's record, an unknown id and a malformed id all read as not found and change nothing.
+  await assert.rejects(updateRecord(otherId, created.id, { ...input, value: '1' }), RecordNotFoundError);
+  await assert.rejects(deleteRecord(otherId, created.id), RecordNotFoundError);
+  await assert.rejects(updateRecord(ownerId, randomUUID(), input), RecordNotFoundError);
+  await assert.rejects(deleteRecord(ownerId, randomUUID()), RecordNotFoundError);
+  await assert.rejects(deleteRecord(ownerId, 'not-a-uuid'), RecordNotFoundError);
+  assert.equal((await listRecords(ownerId))[0].value, '225.125');
   for (const invalid of [
     { value: '0' }, { value: '-1' }, { value: '1.2345' }, { value: '1000000000' },
     { performedOn: '2026-02-30' }, { repetitionMax: 2 },
     { movementId: 'unknown-movement' },
   ]) await assert.rejects(createRecord(ownerId, { ...input, ...invalid }));
 
-  const updated = await updateRecord(ownerId, created.id, { ...input, value: '230.500' });
-  assert.equal(updated.value, '230.500');
+  const updated = await updateRecord(ownerId, created.id, { ...input, value: '230.500', performedOn: '2026-03-03', repetitionMax: 5, notes: 'Fixed' });
+  assert.deepEqual([updated.id, updated.value, updated.performedOn, updated.repetitionMax, updated.notes], [created.id, '230.500', '2026-03-03', 5, 'Fixed']);
+  // Invalid edits are rejected and leave the record as it was.
+  await assert.rejects(updateRecord(ownerId, created.id, { ...input, repetitionMax: 2 }), RecordInputError);
+  assert.equal((await listRecords(ownerId))[0].value, '230.500');
   // Multiple valid records on the same date must remain possible.
   await createRecord(ownerId, input);
   const time = await createRecord(ownerId, {

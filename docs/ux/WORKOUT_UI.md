@@ -32,7 +32,7 @@ Units stay lowercase (`lb`, `% de 1RM`).
 
 ## Equipment
 
-Each catalog movement carries its equipment (`moveInfo(move).equipment`); a line never picks one. Each variant is its own movement (`DB Box Step-overs`, `KB Swings`, `Lunges con chaleco`, `Row`). Lifts are on a barbell, the other record sections have none, and the programming-only **WOD** section (no records: not in Records, Execute or quick upload) holds dumbbells, kettlebells, vest and machines. A coach's own movement declares its equipment when it is created: a Lift is loaded (barbell, dumbbells, kettlebells or vest, never a machine), and Cardio starts without equipment (a run is not a machine). Free text and complexes keep the plain weight fields and never carry a count or a target.
+Each catalog movement carries its equipment (`moveInfo(move).equipment`); a line never picks one. Each variant is its own movement (`DB Box Step-overs`, `KB Swings`, `Lunges con chaleco`, `Row`). Lifts are on a barbell, the other record sections have none, and the programming-only **WOD** section (no records: not in Records, Execute, quick upload or the record form, even when a movement is asked for by name) holds dumbbells, kettlebells, vest and machines. A coach's own movement declares its equipment when it is created: a Lift is loaded (barbell, dumbbells, kettlebells or vest, never a machine), and Cardio starts without equipment (a run is not a machine). Free text and complexes keep the plain weight fields and never carry a count or a target.
 
 The server enforces the equipment of every movement it knows (shared ones and the coach's own): only dumbbells and kettlebells carry a count, only machines a target, and a machine line logs no weight. Lines of a movement it no longer knows save as they were.
 
@@ -56,7 +56,11 @@ The server enforces the equipment of every movement it knows (shared ones and th
 ## Actions
 
 - Action buttons are at least 56px tall; text links at least 44px.
-- The primary action (Timer) is filled in the block color; the secondary action (Registrar / Anotar …) is a soft surface button beside it in the same row.
+- The primary action (Timer) is filled in the block color; the secondary action (Registrar, which unfolds the lines' weight and reps fields) is a soft surface button beside it in the same row. A logged dumbbell or kettlebell line has no weight field there: its weight is picked from the tile (see Equipment).
+- The block's result (`block-score.jsx`, rules in `src/lib/block-score.js`, tested in `scripts/test-block-score.mjs`) has its own full-width row under the buttons, in three steps, so the athlete always knows what to do and that it was saved:
+  1. **Agregar**: a button named after the kind of result (`Agregar metros`, `Agregar tiempo`, `Agregar rondas`, `Agregar reps`, `Agregar calorías`, `Agregar peso`), tinted in the block color with a block-color outline.
+  2. **Field**: tapping it opens the field for that kind (minutes : seconds for a time, Rondas + Reps for rounds, one number with its unit otherwise), focused, with Cancelar and Guardar (filled in the block color). Nothing is saved until Guardar; an invalid value shows what to fix and is not saved; a time over a For Time cap asks first. A failed save shows an alert and keeps the field open with what was typed.
+  3. **Card**: the saved value, big, with a check in the block color and "Guardado" for a moment after saving, then "Editar". Tapping it opens the field again, which also offers "Quitar" (asks first).
 - Tapping a weight opens `bar-sheet.jsx`. A barbell line (a movement done with a barbell, or a complex that starts with one) gets the Execute calculator (`WeightCard` + `LoadPanel`): one side of the bar, add plates by chip, remove by tapping a plate, editable lb, RM tabs and ±%. A logged dumbbell or kettlebell line gets the standard weights (see Equipment). A free-text line gets a plain weight: typed lb and ±2.5/5 steps, never rounded to plates.
 - "Usar X lb hoy" is filled in the block color and stays at the bottom of the sheet. It logs that weight on the line, which then shows "Ajustado por ti · coach X lb". A failed save shows an alert and puts the last saved values back: what is on screen is what is saved.
 
